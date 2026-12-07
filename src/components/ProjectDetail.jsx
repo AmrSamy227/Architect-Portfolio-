@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import SplitText from './reactbits/SplitText';
 import Magnet from './reactbits/Magnet';
-import { trackSiteEvent } from '../lib/analytics';
+import { trackSiteEvent } from '../lib/siteActivity';
 
 const DEFAULT_PRINCIPLES = [
   {

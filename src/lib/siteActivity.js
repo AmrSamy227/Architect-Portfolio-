@@ -22,7 +22,6 @@ export function getVisitorId() {
 export async function trackSiteEvent(eventType, { targetId = '', targetLabel = '' } = {}) {
   if (!supabase) return;
   try {
-    // Avoid logging admin dashboard visits
     if (typeof window !== 'undefined' && window.location.hash === '#/admin') return;
 
     const visitorId = getVisitorId();
@@ -33,7 +32,7 @@ export async function trackSiteEvent(eventType, { targetId = '', targetLabel = '
       target_label: String(targetLabel || '').slice(0, 200),
     });
   } catch {
-    // Non-blocking: analytics never interrupts user experience
+    // Non-blocking: never interrupts user experience
   }
 }
 

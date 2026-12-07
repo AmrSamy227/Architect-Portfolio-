@@ -18,7 +18,7 @@ import {
 import {
   clearAnalyticsInSupabase,
   fetchAnalyticsFromSupabase,
-} from '../lib/analytics';
+} from '../lib/siteActivity';
 
 const ADMIN_TABS = [
   { id: 'dashboard', label: 'الداشبورد والطلبات', icon: 'fa-chart-pie' },

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { fetchSiteDataFromSupabase, loadAppData } from './data/siteData';
-import { trackSiteEvent } from './lib/analytics';
+import { trackSiteEvent } from './lib/siteActivity';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import About from './components/About';

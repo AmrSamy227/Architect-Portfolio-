@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import Magnet from './reactbits/Magnet';
 import SplitText from './reactbits/SplitText';
 import { submitPublicInquiry } from '../data/siteData';
-import { trackSiteEvent } from '../lib/analytics';
+import { trackSiteEvent } from '../lib/siteActivity';
 
 const PROJECT_TYPES = [
   { id: 'كمبوند سكني', label: 'كمبوند سكني', icon: 'fa-city' },
