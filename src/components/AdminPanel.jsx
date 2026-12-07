@@ -106,6 +106,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [selectedVisitorId, setSelectedVisitorId] = useState(null);
   const [showResetAnalyticsModal, setShowResetAnalyticsModal] = useState(false);
   const [resetScope, setResetScope] = useState('all');
+  const [backupBeforeReset, setBackupBeforeReset] = useState(true);
   const [resettingAnalytics, setResettingAnalytics] = useState(false);
   const [isAddingClient, setIsAddingClient] = useState(false);
   const [isMobileAdmin, setIsMobileAdmin] = useState(() =>
@@ -765,9 +766,53 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     });
   };
 
+  const getEventsByScope = (scope) => {
+    if (scope === 'project_view') return events.filter((e) => e.event_type === 'project_view');
+    if (scope === 'page_view') return events.filter((e) => e.event_type === 'page_view');
+    if (scope === 'contacts') {
+      const contactTypes = new Set(['whatsapp_click', 'phone_click', 'email_click', 'inquiry_submit']);
+      return events.filter((e) => contactTypes.has(e.event_type));
+    }
+    return events;
+  };
+
+  const exportAnalyticsBackup = (scope) => {
+    const targetRows = getEventsByScope(scope);
+    const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const header = ['التاريخ والوقت', 'معرف الزائر', 'نوع التفاعل', 'معرف الهدف', 'التفاصيل / المشروع'];
+    const lines = [header.map(esc).join(',')];
+
+    targetRows.forEach((ev) => {
+      const typeLabel = EVENT_TYPE_LABELS[ev.event_type]?.label || ev.event_type;
+      const dt = ev.created_at
+        ? new Date(ev.created_at).toLocaleString('en-GB', { hour12: false })
+        : '';
+      lines.push(
+        [dt, `#${String(ev.visitor_id || '').slice(0, 8)}`, typeLabel, ev.target_id, ev.target_label]
+          .map(esc)
+          .join(',')
+      );
+    });
+
+    const csvContent = `\uFEFF${lines.join('\r\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.download = `archscale-analytics-${scope}-${stamp}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return targetRows.length;
+  };
+
   const handleConfirmResetAnalytics = async () => {
     setResettingAnalytics(true);
     try {
+      let backedUpCount = 0;
+      if (backupBeforeReset) {
+        backedUpCount = exportAnalyticsBackup(resetScope);
+      }
       await clearAnalyticsInSupabase(resetScope);
       if (resetScope === 'all') {
         setEvents([]);
@@ -781,7 +826,11 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       }
       setSelectedVisitorId(null);
       setShowResetAnalyticsModal(false);
-      showNotice('تم تصفير البيانات المحددة بنجاح ✓');
+      showNotice(
+        backupBeforeReset
+          ? `تم حفظ نسخة احتياطية (${backedUpCount} سجل) وتصفير البيانات بنجاح ✓`
+          : 'تم تصفير البيانات المحددة بنجاح ✓'
+      );
     } catch (err) {
       showNotice(`تعذر التصفير: ${err?.message || ''}`, 'err');
     } finally {
@@ -2592,7 +2641,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
             <p style={{ fontSize: '0.84rem', color: 'var(--mute)', margin: '0 0 14px' }}>
               اختر نوع البيانات التي تريد مسحها لتبدأ التتبع من جديد (لا يؤثر على المشاريع أو الطلبات):
             </p>
-            <div style={{ display: 'grid', gap: 8, marginBottom: 18 }}>
+            <div style={{ display: 'grid', gap: 8, marginBottom: 14 }}>
               {[
                 { id: 'all', label: 'تصفير الكل (جميع الزيارات والمشاهدات والتفاعلات)' },
                 { id: 'project_view', label: 'مشاهدات وتكرارات المشاريع فقط' },
@@ -2611,24 +2660,57 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                 </label>
               ))}
             </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+
+            <label
+              className="adm-reset-option"
+              style={{
+                marginBottom: 18,
+                borderColor: backupBeforeReset ? 'rgba(42, 111, 104, 0.45)' : undefined,
+                background: backupBeforeReset ? 'rgba(42, 111, 104, 0.08)' : undefined,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={backupBeforeReset}
+                onChange={(e) => setBackupBeforeReset(e.target.checked)}
+                style={{ accentColor: 'var(--teal)' }}
+              />
+              <span>
+                تحميل نسخة احتياطية (<strong>Excel / CSV</strong>) للبيانات المحددة قبل التصفير (
+                {getEventsByScope(resetScope).length} سجل)
+              </span>
+            </label>
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-outline"
-                onClick={() => setShowResetAnalyticsModal(false)}
+                onClick={() => {
+                  const count = exportAnalyticsBackup(resetScope);
+                  showNotice(`تم تنزيل نسخة احتياطية (${count} سجل) ✓`);
+                }}
               >
-                إلغاء
+                <i className="fa-solid fa-file-arrow-down" /> تحميل باك اب فقط
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ background: '#a52828', borderColor: '#a52828' }}
-                disabled={resettingAnalytics}
-                onClick={handleConfirmResetAnalytics}
-              >
-                <i className={`fa-solid ${resettingAnalytics ? 'fa-spinner fa-spin' : 'fa-trash-can'}`} />{' '}
-                {resettingAnalytics ? 'جاري التصفير...' : 'تأكيد التصفير'}
-              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setShowResetAnalyticsModal(false)}
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#a52828', borderColor: '#a52828' }}
+                  disabled={resettingAnalytics}
+                  onClick={handleConfirmResetAnalytics}
+                >
+                  <i className={`fa-solid ${resettingAnalytics ? 'fa-spinner fa-spin' : 'fa-trash-can'}`} />{' '}
+                  {resettingAnalytics ? 'جاري التصفير...' : 'تأكيد التصفير'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
