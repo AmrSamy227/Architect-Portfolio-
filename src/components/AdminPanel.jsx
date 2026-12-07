@@ -63,6 +63,8 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [missingInquiriesTable, setMissingInquiriesTable] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [showNewInquiryForm, setShowNewInquiryForm] = useState(false);
+  const [editingInqId, setEditingInqId] = useState(null);
+  const [editInqDraft, setEditInqDraft] = useState(null);
   const [newInq, setNewInq] = useState({
     client_name: '',
     phone: '',
@@ -132,9 +134,19 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     }
   }, [session]);
 
+  const isClientRequested = (inq) => inq?.source === 'website' && inq?.status === 'new';
+
+  const getInquiryDisplayStatus = (inq) => {
+    if (isClientRequested(inq)) {
+      return { id: 'requested', label: 'قيد الطلب', color: '#b58a56' };
+    }
+    return INQUIRY_STATUSES.find((s) => s.id === inq.status) || INQUIRY_STATUSES[0];
+  };
+
   const dashboardMetrics = useMemo(() => {
     const total = inquiries.length;
-    const newCount = inquiries.filter((i) => i.status === 'new').length;
+    const requestedCount = inquiries.filter((i) => i.source === 'website' && i.status === 'new').length;
+    const newCount = inquiries.filter((i) => i.status === 'new' && i.source !== 'website').length;
     const reviewingCount = inquiries.filter((i) => i.status === 'reviewing').length;
     const inProgressCount = inquiries.filter((i) => i.status === 'in_progress').length;
     const completedCount = inquiries.filter((i) => i.status === 'completed').length;
@@ -149,6 +161,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
 
     return {
       total,
+      requestedCount,
       newCount,
       reviewingCount,
       inProgressCount,
@@ -158,13 +171,16 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     };
   }, [inquiries]);
 
-  const filteredInquiries = useMemo(
-    () =>
-      statusFilter === 'all'
-        ? inquiries
-        : inquiries.filter((i) => i.status === statusFilter),
-    [inquiries, statusFilter]
-  );
+  const filteredInquiries = useMemo(() => {
+    if (statusFilter === 'all') return inquiries;
+    if (statusFilter === 'requested') {
+      return inquiries.filter((i) => i.source === 'website' && i.status === 'new');
+    }
+    if (statusFilter === 'new') {
+      return inquiries.filter((i) => i.status === 'new' && i.source !== 'website');
+    }
+    return inquiries.filter((i) => i.status === statusFilter);
+  }, [inquiries, statusFilter]);
 
   const handleCreateInquiry = async (e) => {
     e.preventDefault();
@@ -200,9 +216,42 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     }
   };
 
+  const startEditInquiry = (inq) => {
+    setEditingInqId(inq.id);
+    setEditInqDraft({
+      client_name: inq.client_name || '',
+      phone: inq.phone || '',
+      project_type: inq.project_type || 'كمبوند سكني',
+      scale: inq.scale || '1:100',
+      status: inq.status || 'new',
+      source: inq.source || 'website',
+      estimated_value: inq.estimated_value || '',
+      delivery_date: inq.delivery_date || '',
+      notes: inq.notes || '',
+    });
+  };
+
+  const handleSaveEditInquiry = async (e) => {
+    e.preventDefault();
+    if (!editingInqId || !editInqDraft?.client_name?.trim()) return;
+    try {
+      const updated = await updateInquiryInSupabase(editingInqId, editInqDraft);
+      setInquiries((prev) => prev.map((item) => (item.id === editingInqId ? updated : item)));
+      setEditingInqId(null);
+      setEditInqDraft(null);
+      showNotice('تم تعديل بيانات المشروع بنجاح ✓');
+    } catch (err) {
+      showNotice(`تعذر حفظ التعديلات: ${err?.message || ''}`, 'err');
+    }
+  };
+
   const handleDeleteInquiry = async (id) => {
     try {
       await deleteInquiryInSupabase(id);
+      if (editingInqId === id) {
+        setEditingInqId(null);
+        setEditInqDraft(null);
+      }
       setInquiries((prev) => prev.filter((item) => item.id !== id));
       showNotice('تم حذف السجل');
     } catch (err) {
@@ -382,6 +431,27 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     });
   };
 
+  const addService = () => {
+    setDraft((prev) => ({
+      ...prev,
+      services: [
+        ...prev.services,
+        {
+          icon: 'fa-compass-drafting',
+          title: 'خدمة جديدة',
+          desc: 'وصف الخدمة الهندسية وتفاصيل التنفيذ.',
+        },
+      ],
+    }));
+  };
+
+  const deleteService = (idx) => {
+    setDraft((prev) => ({
+      ...prev,
+      services: prev.services.filter((_, i) => i !== idx),
+    }));
+  };
+
   const updateClient = (idx, key, value) => {
     setDraft((prev) => {
       const next = [...prev.clients];
@@ -393,7 +463,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const addClient = () => {
     setDraft((prev) => ({
       ...prev,
-      clients: [...prev.clients, { name: 'شركة تطوير جديدة', tag: 'القاهرة الجديدة' }],
+      clients: [...prev.clients, { name: 'شركة تطوير جديدة', tag: 'القاهرة الجديدة', phone: '' }],
     }));
   };
 
@@ -521,9 +591,6 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
             <div>
               <div className="adm-brand-row">
                 <h2>لوحة تحكم {draft.profile.brandName}</h2>
-                <span className="adm-sync-pill">
-                  <i aria-hidden="true" /> Supabase Live
-                </span>
                 {isDirty && (
                   <motion.span
                     initial={{ scale: 0.85, opacity: 0 }}
@@ -654,10 +721,15 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                   <small>من الموقع + الإدخال اليدوي</small>
                 </div>
                 <div className="adm-kpi-card">
-                  <span className="adm-kpi-label">طلبات جديدة / قيد المعاينة</span>
-                  <strong>{dashboardMetrics.newCount + dashboardMetrics.reviewingCount}</strong>
+                  <span className="adm-kpi-label">قيد الطلب / جديدة / معاينة</span>
+                  <strong>
+                    {dashboardMetrics.requestedCount +
+                      dashboardMetrics.newCount +
+                      dashboardMetrics.reviewingCount}
+                  </strong>
                   <small>
-                    {dashboardMetrics.newCount} جديد · {dashboardMetrics.reviewingCount} تسعير
+                    {dashboardMetrics.requestedCount} قيد الطلب · {dashboardMetrics.newCount} جديد ·{' '}
+                    {dashboardMetrics.reviewingCount} تسعير
                   </small>
                 </div>
                 <div className="adm-kpi-card">
@@ -905,6 +977,13 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                   >
                     الكل ({inquiries.length})
                   </button>
+                  <button
+                    type="button"
+                    className={`filter-btn ${statusFilter === 'requested' ? 'active' : ''}`}
+                    onClick={() => setStatusFilter('requested')}
+                  >
+                    قيد الطلب ({dashboardMetrics.requestedCount})
+                  </button>
                   {INQUIRY_STATUSES.slice(0, 4).map((st) => (
                     <button
                       key={st.id}
@@ -912,7 +991,11 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       className={`filter-btn ${statusFilter === st.id ? 'active' : ''}`}
                       onClick={() => setStatusFilter(st.id)}
                     >
-                      {st.label} ({inquiries.filter((i) => i.status === st.id).length})
+                      {st.label} (
+                      {st.id === 'new'
+                        ? dashboardMetrics.newCount
+                        : inquiries.filter((i) => i.status === st.id).length}
+                      )
                     </button>
                   ))}
                 </div>
@@ -925,55 +1008,199 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                 ) : (
                   <div className="adm-inq-list">
                     {filteredInquiries.map((inq) => {
-                      const stObj =
-                        INQUIRY_STATUSES.find((s) => s.id === inq.status) || INQUIRY_STATUSES[0];
+                      const stObj = getInquiryDisplayStatus(inq);
+                      const isEditing = editingInqId === inq.id && editInqDraft;
                       return (
-                        <div key={inq.id} className="adm-inq-row">
-                          <div className="adm-inq-main">
-                            <div className="adm-inq-top">
-                              <strong>{inq.client_name}</strong>
-                              <span
-                                className="adm-inq-status-dot"
-                                style={{ background: stObj.color }}
-                              >
-                                {stObj.label}
-                              </span>
-                              <span className="adm-inq-source">
-                                {SOURCE_LABELS[inq.source] || inq.source}
-                              </span>
-                            </div>
-                            <div className="adm-inq-meta">
-                              <span>{inq.project_type}</span>
-                              <span>مقياس {inq.scale}</span>
-                              {inq.phone && <span dir="ltr">{inq.phone}</span>}
-                              {inq.estimated_value && <span>{inq.estimated_value}</span>}
-                              {inq.delivery_date && <span>التسليم: {inq.delivery_date}</span>}
-                            </div>
-                            {inq.notes && <p className="adm-inq-notes">{inq.notes}</p>}
-                          </div>
+                        <div key={inq.id} className="adm-inq-row" style={isEditing ? { flexDirection: 'column', alignItems: 'stretch' } : undefined}>
+                          {isEditing ? (
+                            <form onSubmit={handleSaveEditInquiry} className="adm-sub-box" style={{ width: '100%' }}>
+                              <div className="adm-form-grid">
+                                <div className="form-group">
+                                  <label>اسم العميل / الشركة</label>
+                                  <input
+                                    className="form-control"
+                                    required
+                                    value={editInqDraft.client_name}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, client_name: e.target.value }))
+                                    }
+                                  />
+                                </div>
+                                <div className="form-group">
+                                  <label>رقم الهاتف / واتساب</label>
+                                  <input
+                                    className="form-control"
+                                    dir="ltr"
+                                    value={editInqDraft.phone}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, phone: e.target.value }))
+                                    }
+                                  />
+                                </div>
+                                <div className="form-group">
+                                  <label>نوع الماكيت</label>
+                                  <select
+                                    className="form-control"
+                                    value={editInqDraft.project_type}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, project_type: e.target.value }))
+                                    }
+                                  >
+                                    <option value="كمبوند سكني">كمبوند سكني</option>
+                                    <option value="برج إداري / مول">برج إداري / مول</option>
+                                    <option value="فيلا / وحدة سكنية">فيلا / وحدة سكنية</option>
+                                    <option value="مخطط عام / مشروع خاص">مخطط عام / مشروع خاص</option>
+                                  </select>
+                                </div>
+                                <div className="form-group">
+                                  <label>مقياس الرسم</label>
+                                  <input
+                                    className="form-control"
+                                    value={editInqDraft.scale}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, scale: e.target.value }))
+                                    }
+                                  />
+                                </div>
+                                <div className="form-group">
+                                  <label>الحالة</label>
+                                  <select
+                                    className="form-control"
+                                    value={editInqDraft.status}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, status: e.target.value }))
+                                    }
+                                  >
+                                    {INQUIRY_STATUSES.map((st) => (
+                                      <option key={st.id} value={st.id}>
+                                        {st.id === 'new' && editInqDraft.source === 'website'
+                                          ? 'قيد الطلب'
+                                          : st.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="form-group">
+                                  <label>مصدر الطلب</label>
+                                  <select
+                                    className="form-control"
+                                    value={editInqDraft.source}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, source: e.target.value }))
+                                    }
+                                  >
+                                    <option value="whatsapp">واتساب مباشر</option>
+                                    <option value="phone">اتصال هاتفي</option>
+                                    <option value="exhibition">معرض عقاري</option>
+                                    <option value="website">نموذج الموقع</option>
+                                  </select>
+                                </div>
+                                <div className="form-group">
+                                  <label>القيمة التقديرية</label>
+                                  <input
+                                    className="form-control"
+                                    value={editInqDraft.estimated_value}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, estimated_value: e.target.value }))
+                                    }
+                                  />
+                                </div>
+                                <div className="form-group">
+                                  <label>موعد التسليم المستهدف</label>
+                                  <input
+                                    className="form-control"
+                                    value={editInqDraft.delivery_date}
+                                    onChange={(e) =>
+                                      setEditInqDraft((p) => ({ ...p, delivery_date: e.target.value }))
+                                    }
+                                  />
+                                </div>
+                              </div>
+                              <div className="form-group">
+                                <label>ملاحظات</label>
+                                <textarea
+                                  className="form-control"
+                                  rows="2"
+                                  value={editInqDraft.notes}
+                                  onChange={(e) =>
+                                    setEditInqDraft((p) => ({ ...p, notes: e.target.value }))
+                                  }
+                                />
+                              </div>
+                              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                <button type="submit" className="btn btn-primary">
+                                  <i className="fa-solid fa-check" /> حفظ التعديلات
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline"
+                                  onClick={() => {
+                                    setEditingInqId(null);
+                                    setEditInqDraft(null);
+                                  }}
+                                >
+                                  إلغاء
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <>
+                              <div className="adm-inq-main">
+                                <div className="adm-inq-top">
+                                  <strong>{inq.client_name}</strong>
+                                  <span
+                                    className="adm-inq-status-dot"
+                                    style={{ background: stObj.color }}
+                                  >
+                                    {stObj.label}
+                                  </span>
+                                  <span className="adm-inq-source">
+                                    {SOURCE_LABELS[inq.source] || inq.source}
+                                  </span>
+                                </div>
+                                <div className="adm-inq-meta">
+                                  <span>{inq.project_type}</span>
+                                  <span>مقياس {inq.scale}</span>
+                                  {inq.phone && <span dir="ltr">{inq.phone}</span>}
+                                  {inq.estimated_value && <span>{inq.estimated_value}</span>}
+                                  {inq.delivery_date && <span>التسليم: {inq.delivery_date}</span>}
+                                </div>
+                                {inq.notes && <p className="adm-inq-notes">{inq.notes}</p>}
+                              </div>
 
-                          <div className="adm-inq-actions">
-                            <select
-                              className="form-control adm-status-select"
-                              value={inq.status}
-                              onChange={(e) => handleInquiryStatusChange(inq.id, e.target.value)}
-                              aria-label="تغيير حالة الطلب"
-                            >
-                              {INQUIRY_STATUSES.map((st) => (
-                                <option key={st.id} value={st.id}>
-                                  {st.label}
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              className="adm-icon-btn is-del"
-                              aria-label="حذف الطلب"
-                              onClick={() => handleDeleteInquiry(inq.id)}
-                            >
-                              <i className="fa-regular fa-trash-can" />
-                            </button>
-                          </div>
+                              <div className="adm-inq-actions">
+                                <select
+                                  className="form-control adm-status-select"
+                                  value={inq.status}
+                                  onChange={(e) => handleInquiryStatusChange(inq.id, e.target.value)}
+                                  aria-label="تغيير حالة الطلب"
+                                >
+                                  {INQUIRY_STATUSES.map((st) => (
+                                    <option key={st.id} value={st.id}>
+                                      {st.id === 'new' && inq.source === 'website' ? 'قيد الطلب' : st.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="adm-icon-btn"
+                                  aria-label="تعديل الطلب"
+                                  title="تعديل بيانات المشروع"
+                                  onClick={() => startEditInquiry(inq)}
+                                >
+                                  <i className="fa-regular fa-pen-to-square" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="adm-icon-btn is-del"
+                                  aria-label="حذف الطلب"
+                                  onClick={() => handleDeleteInquiry(inq.id)}
+                                >
+                                  <i className="fa-regular fa-trash-can" />
+                                </button>
+                              </div>
+                            </>
+                          )}
                         </div>
                       );
                     })}
@@ -1312,16 +1539,45 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
               transition={{ duration: 0.24 }}
               className="adm-panel-card"
             >
-              <div className="adm-panel-head">
-                <h4>التخصصات والخدمات ({draft.services.length})</h4>
-                <span>تعديل عناوين ووصف الخدمات في الصفحة الرئيسية.</span>
+              <div className="adm-projects-toolbar" style={{ marginBottom: 16 }}>
+                <div>
+                  <h4>التخصصات والخدمات ({draft.services.length})</h4>
+                  <span>إضافة أو حذف أو تعديل الخدمات المعروضة في الصفحة الرئيسية.</span>
+                </div>
+                <button type="button" className="btn btn-primary" onClick={addService}>
+                  <i className="fa-solid fa-plus" /> إضافة خدمة
+                </button>
               </div>
               <div className="adm-form-grid">
                 {draft.services.map((srv, idx) => (
                   <div key={idx} className="adm-sub-box">
                     <div className="adm-sub-box-head">
-                      <span className="adm-sub-num">0{idx + 1}</span>
-                      <i className={`fa-solid ${srv.icon}`} />
+                      <span className="adm-sub-num">{String(idx + 1).padStart(2, '0')}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <select
+                          className="form-control"
+                          style={{ width: 'auto', padding: '4px 10px', fontSize: '0.8rem' }}
+                          value={srv.icon || 'fa-compass-drafting'}
+                          onChange={(e) => updateService(idx, 'icon', e.target.value)}
+                          aria-label="أيقونة الخدمة"
+                        >
+                          <option value="fa-city">مدينة / كمبوند</option>
+                          <option value="fa-building">برج / مول</option>
+                          <option value="fa-house-chimney">فيلا / سكن</option>
+                          <option value="fa-lightbulb">إضاءة ذكية</option>
+                          <option value="fa-compass-drafting">تصميم هندسي</option>
+                          <option value="fa-cubes">مجسمات 3D</option>
+                          <option value="fa-layer-group">مخطط عام</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="adm-icon-btn is-del"
+                          aria-label="حذف الخدمة"
+                          onClick={() => deleteService(idx)}
+                        >
+                          <i className="fa-regular fa-trash-can" />
+                        </button>
+                      </div>
                     </div>
                     <div className="form-group">
                       <label>عنوان الخدمة</label>
@@ -1370,15 +1626,22 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     <div key={idx} className="adm-client-row">
                       <input
                         className="form-control"
-                        placeholder="اسم الشركة"
+                        placeholder="اسم المطور أو الشركة"
                         value={cl.name}
                         onChange={(e) => updateClient(idx, 'name', e.target.value)}
                       />
                       <input
                         className="form-control"
-                        placeholder="المدينة / المنطقة"
+                        placeholder="العنوان / المنطقة"
                         value={cl.tag}
                         onChange={(e) => updateClient(idx, 'tag', e.target.value)}
+                      />
+                      <input
+                        className="form-control"
+                        dir="ltr"
+                        placeholder="رقم التليفون"
+                        value={cl.phone || ''}
+                        onChange={(e) => updateClient(idx, 'phone', e.target.value)}
                       />
                       <button
                         type="button"

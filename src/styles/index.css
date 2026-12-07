@@ -5508,7 +5508,7 @@ body {
 
 .adm-client-row {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr 1fr auto;
   gap: 10px;
   align-items: center;
 }
@@ -5542,6 +5542,9 @@ body {
 }
 
 @media (max-width: 768px) {
+  .sp-hero {
+    padding-bottom: 24px;
+  }
   .adm-stats-grid {
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;

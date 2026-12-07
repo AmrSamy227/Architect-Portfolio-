@@ -320,8 +320,11 @@ const CSS = `
 
 @media (max-width: 768px) {
   .tss-stage {
-    padding: calc(74px + env(safe-area-inset-top, 0px)) 14px calc(82px + env(safe-area-inset-bottom, 0px));
-    justify-content: center;
+    height: auto !important;
+    min-height: 0;
+    top: 66px;
+    padding: 16px 14px 28px;
+    justify-content: flex-start;
   }
   .tss-head {
     flex-direction: row;
@@ -438,9 +441,13 @@ export default function TiltStackScroll({
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const touchMq = window.matchMedia('(hover: none), (pointer: coarse)');
     let reduced = mq.matches;
+    const isTouch = touchMq.matches;
     let last = -1;
+    let targetP = 0;
     let p = 0;
+    let rafId = 0;
 
     const paint = () => {
       for (let i = 0; i < n; i++) {
@@ -462,16 +469,34 @@ export default function TiltStackScroll({
       }
     };
 
+    const tick = () => {
+      const diff = targetP - p;
+      if (Math.abs(diff) < 0.001) {
+        p = targetP;
+        paint();
+        rafId = 0;
+        return;
+      }
+      p += diff * (reduced ? 1 : 0.22);
+      paint();
+      rafId = requestAnimationFrame(tick);
+    };
+
     const trigger = ScrollTrigger.create({
       trigger: track.current,
       start: 'top top',
       end: 'bottom bottom',
       onUpdate: (self) => {
-        p = self.progress * Math.max(n - 1, 0);
-        paint();
+        targetP = self.progress * Math.max(n - 1, 0);
+        if (reduced) {
+          p = targetP;
+          paint();
+        } else if (!rafId) {
+          rafId = requestAnimationFrame(tick);
+        }
       },
       snap:
-        snap && !reduced && n > 1
+        snap && !reduced && !isTouch && n > 1
           ? {
               snapTo: 1 / (n - 1),
               duration: { min: 0.25, max: 0.65 },
@@ -506,6 +531,7 @@ export default function TiltStackScroll({
     mq.addEventListener('change', onChange);
 
     return () => {
+      if (rafId) cancelAnimationFrame(rafId);
       mq.removeEventListener('change', onChange);
       trigger.kill();
       ctx.revert();
