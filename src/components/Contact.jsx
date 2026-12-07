@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import Magnet from './reactbits/Magnet';
 import SplitText from './reactbits/SplitText';
 import { submitPublicInquiry } from '../data/siteData';
+import { trackSiteEvent } from '../lib/analytics';
 
 const PROJECT_TYPES = [
   { id: 'كمبوند سكني', label: 'كمبوند سكني', icon: 'fa-city' },
@@ -26,6 +27,10 @@ export default function Contact({ profile, cleanWa, waUrl }) {
       projectType,
       scale,
       notes,
+    });
+    trackSiteEvent('inquiry_submit', {
+      targetId: projectType,
+      targetLabel: `طلب تسعير: ${projectType} (${scale})`,
     });
     const msg = `مرحباً ${profile.engineerName}،\nالاسم/الشركة: ${name}\nنوع الماكيت المطلوب: ${projectType}\nمقياس الرسم المقترح: ${scale}\nتفاصيل إضافية: ${notes || 'لا يوجد'}`;
     window.open(

@@ -320,10 +320,7 @@ const CSS = `
 
 @media (max-width: 768px) {
   .tss-stage {
-    height: auto !important;
-    min-height: 0;
-    top: 66px;
-    padding: 16px 14px 28px;
+    padding: calc(76px + env(safe-area-inset-top, 0px)) 14px calc(86px + env(safe-area-inset-bottom, 0px));
     justify-content: flex-start;
   }
   .tss-head {
@@ -344,8 +341,8 @@ const CSS = `
   }
   .tss-deck {
     max-width: 440px;
-    height: clamp(245px, 34svh, 285px);
-    margin-top: 8px;
+    height: clamp(300px, 48svh, 390px);
+    margin-top: 14px;
   }
   .tss-card {
     border-radius: 20px;

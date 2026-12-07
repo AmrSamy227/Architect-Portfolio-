@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { fetchSiteDataFromSupabase, loadAppData } from './data/siteData';
+import { trackSiteEvent } from './lib/analytics';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import About from './components/About';
@@ -61,6 +62,42 @@ export default function App() {
       window.removeEventListener('hashchange', onHashChange);
       window.removeEventListener('keydown', onKeyDown);
     };
+  }, []);
+
+  // Track anonymous page views & contact link interactions (WhatsApp, Phone, Email)
+  useEffect(() => {
+    if (route.page === 'admin') return;
+    if (route.page === 'home') {
+      trackSiteEvent('page_view', { targetId: 'home', targetLabel: 'الصفحة الرئيسية' });
+    } else if (route.page === 'services') {
+      trackSiteEvent('page_view', { targetId: 'services', targetLabel: 'صفحة الخدمات' });
+    }
+  }, [route.page]);
+
+  useEffect(() => {
+    const onGlobalLinkClick = (e) => {
+      const anchor = e.target?.closest?.('a');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href') || '';
+      if (href.includes('wa.me/')) {
+        trackSiteEvent('whatsapp_click', {
+          targetId: window.location.hash || 'home',
+          targetLabel: anchor.textContent?.trim().slice(0, 80) || 'واتساب',
+        });
+      } else if (href.startsWith('tel:')) {
+        trackSiteEvent('phone_click', {
+          targetId: href.replace('tel:', ''),
+          targetLabel: 'نسخ / اتصال هاتفي',
+        });
+      } else if (href.startsWith('mailto:')) {
+        trackSiteEvent('email_click', {
+          targetId: href.replace('mailto:', ''),
+          targetLabel: 'بريد إلكتروني',
+        });
+      }
+    };
+    document.addEventListener('click', onGlobalLinkClick, true);
+    return () => document.removeEventListener('click', onGlobalLinkClick, true);
   }, []);
 
   useEffect(() => {

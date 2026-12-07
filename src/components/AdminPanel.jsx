@@ -15,14 +15,28 @@ import {
   updateInquiryInSupabase,
   uploadMaquetteImage,
 } from '../data/siteData';
+import {
+  clearAnalyticsInSupabase,
+  fetchAnalyticsFromSupabase,
+} from '../lib/analytics';
 
 const ADMIN_TABS = [
   { id: 'dashboard', label: 'الداشبورد والطلبات', icon: 'fa-chart-pie' },
+  { id: 'analytics', label: 'الزيارات والتفاعلات', icon: 'fa-chart-line' },
   { id: 'projects', label: 'المشاريع والمعرض', icon: 'fa-cubes' },
   { id: 'profile', label: 'الهوية والتواصل', icon: 'fa-compass-drafting' },
   { id: 'services', label: 'الخدمات', icon: 'fa-layer-group' },
   { id: 'clients', label: 'العملاء والآراء', icon: 'fa-handshake' },
 ];
+
+const EVENT_TYPE_LABELS = {
+  page_view: { label: 'زيارة صفحة', color: '#6b9bd2' },
+  project_view: { label: 'مشاهدة مشروع', color: '#d4a96a' },
+  whatsapp_click: { label: 'تواصل واتساب', color: '#2a6f68' },
+  phone_click: { label: 'أخذ رقم الهاتف', color: '#2f8a5b' },
+  email_click: { label: 'بريد إلكتروني', color: '#9c78b8' },
+  inquiry_submit: { label: 'إرسال طلب تسعير', color: '#b58a56' },
+};
 
 const INQUIRY_STATUSES = [
   { id: 'new', label: 'طلب جديد', color: '#d4a96a' },
@@ -65,6 +79,29 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [showNewInquiryForm, setShowNewInquiryForm] = useState(false);
   const [editingInqId, setEditingInqId] = useState(null);
   const [editInqDraft, setEditInqDraft] = useState(null);
+
+  // Add Service Popup Modal State
+  const [showServiceModal, setShowServiceModal] = useState(false);
+  const [newServiceDraft, setNewServiceDraft] = useState({
+    icon: 'fa-compass-drafting',
+    title: '',
+    desc: '',
+  });
+
+  // Project <-> Client Searchable Picker State
+  const [clientPickerIdx, setClientPickerIdx] = useState(null);
+  const [clientSearch, setClientSearch] = useState('');
+  const [clientModeByProj, setClientModeByProj] = useState({});
+  const [newProjClientDraft, setNewProjClientDraft] = useState({
+    name: '',
+    tag: '',
+    phone: '',
+  });
+
+  // Analytics & Visitor Log State
+  const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [missingEventsTable, setMissingEventsTable] = useState(false);
   const [newInq, setNewInq] = useState({
     client_name: '',
     phone: '',
@@ -128,11 +165,98 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     }
   };
 
+  const loadAnalytics = async () => {
+    setEventsLoading(true);
+    try {
+      const res = await fetchAnalyticsFromSupabase(500);
+      setEvents(res.data);
+      setMissingEventsTable(res.missingTable);
+    } catch {
+      showNotice('تعذر تحميل سجل الزوار والتفاعلات', 'err');
+    } finally {
+      setEventsLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (session) {
       loadInquiries();
+      loadAnalytics();
     }
   }, [session]);
+
+  const analyticsSummary = useMemo(() => {
+    const uniqueVisitors = new Set(events.map((e) => e.visitor_id)).size;
+    const pageViews = events.filter((e) => e.event_type === 'page_view').length;
+    const projectViews = events.filter((e) => e.event_type === 'project_view');
+    const whatsappClicks = events.filter((e) => e.event_type === 'whatsapp_click').length;
+    const phoneClicks = events.filter((e) => e.event_type === 'phone_click').length;
+    const emailClicks = events.filter((e) => e.event_type === 'email_click').length;
+    const inquirySubmits = events.filter((e) => e.event_type === 'inquiry_submit').length;
+
+    // Daily grouped breakdown (YYYY-MM-DD)
+    const dayMap = new Map();
+    events.forEach((ev) => {
+      const day = (ev.created_at || '').slice(0, 10) || 'غير محدد';
+      if (!dayMap.has(day)) {
+        dayMap.set(day, {
+          day,
+          visitors: new Set(),
+          pageViews: 0,
+          projectViews: 0,
+          whatsapp: 0,
+          phone: 0,
+          total: 0,
+        });
+      }
+      const bucket = dayMap.get(day);
+      bucket.visitors.add(ev.visitor_id);
+      bucket.total += 1;
+      if (ev.event_type === 'page_view') bucket.pageViews += 1;
+      if (ev.event_type === 'project_view') bucket.projectViews += 1;
+      if (ev.event_type === 'whatsapp_click') bucket.whatsapp += 1;
+      if (ev.event_type === 'phone_click') bucket.phone += 1;
+    });
+    const dailyRows = Array.from(dayMap.values())
+      .map((d) => ({ ...d, uniqueVisitors: d.visitors.size }))
+      .sort((a, b) => b.day.localeCompare(a.day));
+
+    // Per-project view counts & percentages
+    const totalProjViews = projectViews.length;
+    const projCountMap = new Map();
+    projectViews.forEach((ev) => {
+      const key = ev.target_id || ev.target_label || 'unknown';
+      const label = ev.target_label || `مشروع #${key}`;
+      const cur = projCountMap.get(key) || { id: key, title: label, count: 0 };
+      cur.count += 1;
+      projCountMap.set(key, cur);
+    });
+    // Include all portfolio projects so 0-view ones are visible too
+    draft.projects.forEach((p) => {
+      const key = String(p.id);
+      if (!projCountMap.has(key)) {
+        projCountMap.set(key, { id: key, title: p.title, count: 0 });
+      }
+    });
+    const projectStats = Array.from(projCountMap.values())
+      .map((item) => ({
+        ...item,
+        pct: totalProjViews > 0 ? Math.round((item.count / totalProjViews) * 100) : 0,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    return {
+      uniqueVisitors,
+      pageViews,
+      totalProjViews,
+      whatsappClicks,
+      phoneClicks,
+      emailClicks,
+      inquirySubmits,
+      dailyRows,
+      projectStats,
+    };
+  }, [events, draft.projects]);
 
   const isClientRequested = (inq) => inq?.source === 'website' && inq?.status === 'new';
 
@@ -432,17 +556,59 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   };
 
   const addService = () => {
+    setNewServiceDraft({
+      icon: 'fa-compass-drafting',
+      title: '',
+      desc: '',
+    });
+    setShowServiceModal(true);
+  };
+
+  const handleConfirmAddService = (e) => {
+    e.preventDefault();
+    if (!newServiceDraft.title.trim()) return;
     setDraft((prev) => ({
       ...prev,
       services: [
         ...prev.services,
         {
-          icon: 'fa-compass-drafting',
-          title: 'خدمة جديدة',
-          desc: 'وصف الخدمة الهندسية وتفاصيل التنفيذ.',
+          icon: newServiceDraft.icon || 'fa-compass-drafting',
+          title: newServiceDraft.title.trim(),
+          desc: newServiceDraft.desc.trim() || 'تفاصيل الخدمة الهندسية.',
         },
       ],
     }));
+    setShowServiceModal(false);
+    showNotice('تمت إضافة الخدمة — اضغط حفظ ونشر للجميع لتثبيتها ✓');
+  };
+
+  const handleAttachNewClientToProject = (projIdx) => {
+    const cleanName = newProjClientDraft.name.trim();
+    if (!cleanName) {
+      showNotice('يرجى كتابة اسم العميل أولاً', 'err');
+      return;
+    }
+    setDraft((prev) => {
+      const exists = prev.clients.some(
+        (c) => (c.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+      );
+      const nextClients = exists
+        ? prev.clients
+        : [
+            ...prev.clients,
+            {
+              name: cleanName,
+              tag: newProjClientDraft.tag.trim() || 'القاهرة',
+              phone: newProjClientDraft.phone.trim(),
+            },
+          ];
+      const nextProjects = [...prev.projects];
+      nextProjects[projIdx] = { ...nextProjects[projIdx], client: cleanName };
+      return { ...prev, clients: nextClients, projects: nextProjects };
+    });
+    setNewProjClientDraft({ name: '', tag: '', phone: '' });
+    setClientModeByProj((prev) => ({ ...prev, [projIdx]: 'existing' }));
+    showNotice(`تم ربط العميل "${cleanName}" وإضافته لقائمة العملاء ✓`);
   };
 
   const deleteService = (idx) => {
@@ -1313,6 +1479,212 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
             </motion.div>
           )}
 
+          {tab === 'analytics' && (
+            <motion.div
+              key="tab-analytics"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.24 }}
+              className="adm-projects-stack"
+            >
+              {missingEventsTable && (
+                <div className="adm-alert-warn">
+                  <i className="fa-solid fa-triangle-exclamation" />
+                  <div>
+                    <strong>جدول سجل الزوار غير مُنشأ بعد في Supabase</strong>
+                    <p>
+                      شغّل ملف <code>supabase/migrations/005_site_analytics.sql</code> في Supabase
+                      SQL Editor لتفعيل تتبع الزوار والتفاعلات ومشاهدات المشاريع.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="adm-stats-grid">
+                <div className="adm-kpi-card">
+                  <span className="adm-kpi-label">إجمالي الزوار / المشاهدات</span>
+                  <strong>{analyticsSummary.uniqueVisitors}</strong>
+                  <small>{analyticsSummary.pageViews} زيارة صفحة مسجلة</small>
+                </div>
+                <div className="adm-kpi-card">
+                  <span className="adm-kpi-label">تفاعل واتساب</span>
+                  <strong style={{ color: 'var(--teal)' }}>
+                    {analyticsSummary.whatsappClicks}
+                  </strong>
+                  <small>ضغطة على روابط وأزرار واتساب</small>
+                </div>
+                <div className="adm-kpi-card">
+                  <span className="adm-kpi-label">أخذ رقم الهاتف / البريد</span>
+                  <strong>
+                    {analyticsSummary.phoneClicks + analyticsSummary.emailClicks}
+                  </strong>
+                  <small>
+                    {analyticsSummary.phoneClicks} هاتف · {analyticsSummary.emailClicks} بريد
+                  </small>
+                </div>
+                <div className="adm-kpi-card">
+                  <span className="adm-kpi-label">مشاهدات المشاريع والطلبات</span>
+                  <strong style={{ color: '#2f8a5b' }}>
+                    {analyticsSummary.totalProjViews}
+                  </strong>
+                  <small>{analyticsSummary.inquirySubmits} طلب تسعير مُرسل</small>
+                </div>
+              </div>
+
+              <div className="adm-analytics-grid">
+                {/* Daily Visits Table */}
+                <div className="adm-panel-card">
+                  <div className="adm-projects-toolbar" style={{ marginBottom: 14 }}>
+                    <div>
+                      <h4>الزوار والتفاعلات حسب الأيام</h4>
+                      <span>عدد الزوار وتفاعلاتهم موزعة يومياً</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={loadAnalytics}
+                      disabled={eventsLoading}
+                    >
+                      <i className={`fa-solid fa-arrows-rotate ${eventsLoading ? 'fa-spin' : ''}`} />{' '}
+                      تحديث
+                    </button>
+                  </div>
+                  {analyticsSummary.dailyRows.length === 0 ? (
+                    <p style={{ fontSize: '0.84rem', color: 'var(--mute)' }}>
+                      لا توجد زيارات مسجلة حتى الآن.
+                    </p>
+                  ) : (
+                    <div className="adm-table-scroll">
+                      <table className="adm-log-table">
+                        <thead>
+                          <tr>
+                            <th>التاريخ</th>
+                            <th>زوار</th>
+                            <th>صفحات</th>
+                            <th>مشاريع</th>
+                            <th>واتساب</th>
+                            <th>هاتف</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {analyticsSummary.dailyRows.map((row) => (
+                            <tr key={row.day}>
+                              <td dir="ltr">{row.day}</td>
+                              <td><strong>{row.uniqueVisitors}</strong></td>
+                              <td>{row.pageViews}</td>
+                              <td>{row.projectViews}</td>
+                              <td>{row.whatsapp}</td>
+                              <td>{row.phone}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Project Views % */}
+                <div className="adm-panel-card">
+                  <div className="adm-panel-head" style={{ marginBottom: 14 }}>
+                    <h4>نسبة مشاهدات كل مشروع</h4>
+                    <span>إجمالي مشاهدات المشاريع: {analyticsSummary.totalProjViews}</span>
+                  </div>
+                  <div className="adm-type-bars">
+                    {analyticsSummary.projectStats.map((ps) => (
+                      <div key={ps.id} className="adm-type-row">
+                        <div className="adm-type-meta">
+                          <span>{ps.title}</span>
+                          <strong>
+                            {ps.count} ({ps.pct}%)
+                          </strong>
+                        </div>
+                        <div className="adm-type-track">
+                          <div className="adm-type-fill" style={{ width: `${ps.pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Detailed Visitor Interaction Log */}
+              <div className="adm-panel-card">
+                <div className="adm-projects-toolbar" style={{ marginBottom: 14 }}>
+                  <div>
+                    <h4>سجل التفاعلات التفصيلي</h4>
+                    <span>آخر {events.length} تفاعل مسجل للزوار على الموقع</span>
+                  </div>
+                  {events.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      onClick={async () => {
+                        try {
+                          await clearAnalyticsInSupabase();
+                          setEvents([]);
+                          showNotice('تم مسح سجل الزوار');
+                        } catch (err) {
+                          showNotice(`تعذر المسح: ${err?.message || ''}`, 'err');
+                        }
+                      }}
+                    >
+                      <i className="fa-regular fa-trash-can" /> مسح السجل
+                    </button>
+                  )}
+                </div>
+                {events.length === 0 ? (
+                  <div className="adm-empty-state">
+                    <i className="fa-regular fa-chart-bar" />
+                    <p>سيظهر هنا سجل كل زيارة أو ضغطة على الواتساب أو الهاتف أو مشروع.</p>
+                  </div>
+                ) : (
+                  <div className="adm-table-scroll">
+                    <table className="adm-log-table">
+                      <thead>
+                        <tr>
+                          <th>التاريخ والوقت</th>
+                          <th>الزائر</th>
+                          <th>نوع التفاعل</th>
+                          <th>التفاصيل / المشروع</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {events.slice(0, 100).map((ev) => {
+                          const badge = EVENT_TYPE_LABELS[ev.event_type] || {
+                            label: ev.event_type,
+                            color: '#7a7366',
+                          };
+                          const dt = ev.created_at
+                            ? new Date(ev.created_at).toLocaleString('ar-EG', {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })
+                            : '';
+                          return (
+                            <tr key={ev.id}>
+                              <td dir="ltr">{dt}</td>
+                              <td dir="ltr">#{String(ev.visitor_id || '').slice(0, 6)}</td>
+                              <td>
+                                <span
+                                  className="adm-inq-status-dot"
+                                  style={{ background: badge.color }}
+                                >
+                                  {badge.label}
+                                </span>
+                              </td>
+                              <td>{ev.target_label || ev.target_id || '—'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+
           {tab === 'projects' && (
             <motion.div
               key="tab-projects"
@@ -1339,14 +1711,19 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
 
               {draft.projects.map((proj, idx) => {
                 const isExpanded = expandedProjId === proj.id;
+                const clientMode = clientModeByProj[idx] || 'existing';
+                const filteredClients = draft.clients.filter((c) => {
+                  const q = clientSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (c.name || '').toLowerCase().includes(q) ||
+                    (c.tag || '').toLowerCase().includes(q)
+                  );
+                });
                 return (
-                  <motion.div
+                  <div
                     key={proj.id}
-                    layout
                     className={`adm-proj-card ${isExpanded ? 'is-expanded' : ''}`}
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28 }}
                   >
                     <div
                       className="adm-proj-summary"
@@ -1386,145 +1763,276 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       </div>
                     </div>
 
-                    <AnimatePresence initial={false}>
-                      {isExpanded && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: 'auto', opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}
-                          style={{ overflow: 'hidden' }}
-                        >
-                          <div className="adm-proj-editor">
-                            <div className="adm-form-grid">
-                              <div className="form-group">
-                                <label>اسم المشروع</label>
-                                <input
-                                  className="form-control"
-                                  value={proj.title}
-                                  onChange={(e) => updateProject(idx, 'title', e.target.value)}
-                                />
-                              </div>
-                              <div className="form-group">
-                                <label>التصنيف</label>
-                                <select
-                                  className="form-control"
-                                  value={proj.category}
-                                  onChange={(e) => updateProject(idx, 'category', e.target.value)}
-                                >
-                                  <option value="كمبوندات">كمبوندات</option>
-                                  <option value="أبراج ومولات">أبراج ومولات</option>
-                                  <option value="فلل ووحدات">فلل ووحدات</option>
-                                </select>
-                              </div>
-                              <div className="form-group">
-                                <label>العميل / المطور</label>
-                                <input
-                                  className="form-control"
-                                  value={proj.client || ''}
-                                  onChange={(e) => updateProject(idx, 'client', e.target.value)}
-                                />
-                              </div>
-                              <div className="form-group">
-                                <label>مقياس الرسم</label>
-                                <input
-                                  className="form-control"
-                                  value={proj.scale}
-                                  onChange={(e) => updateProject(idx, 'scale', e.target.value)}
-                                />
-                              </div>
-                              <div className="form-group">
-                                <label>مدة التنفيذ</label>
-                                <input
-                                  className="form-control"
-                                  value={proj.duration}
-                                  onChange={(e) => updateProject(idx, 'duration', e.target.value)}
-                                />
-                              </div>
-                            </div>
-
-                            <div className="form-group">
-                              <label>صورة الغلاف (رابط HTTPS أو رفع JPEG / PNG / WebP حتى 5MB)</label>
-                              <div className="adm-upload-row">
-                                <input
-                                  className="form-control"
-                                  dir="ltr"
-                                  value={proj.coverImage}
-                                  onChange={(e) => updateProject(idx, 'coverImage', e.target.value)}
-                                  onBlur={(e) => {
-                                    const check = validateHttpsImageUrl(e.target.value);
-                                    if (!check.valid) {
-                                      showNotice(check.error, 'err');
-                                    }
-                                  }}
-                                />
-                                <label className="btn adm-upload-btn">
-                                  <i className="fa-solid fa-cloud-arrow-up" />
-                                  {uploadingKey === `cover-${idx}` ? 'جاري الرفع...' : 'رفع غلاف'}
-                                  <input
-                                    type="file"
-                                    accept={ALLOWED_IMAGE_ACCEPT}
-                                    hidden
-                                    onChange={(e) => {
-                                      const selectedFile = e.target.files?.[0];
-                                      e.target.value = '';
-                                      if (selectedFile) handleCoverUpload(idx, selectedFile);
-                                    }}
-                                  />
-                                </label>
-                              </div>
-                            </div>
-
-                            <div className="form-group">
-                              <label>معرض صور المشروع ({(proj.gallery || []).length})</label>
-                              <div className="adm-gallery-strip">
-                                {(proj.gallery || []).map((imgUrl, imgIdx) => (
-                                  <div key={`${imgUrl}-${imgIdx}`} className="adm-gallery-item">
-                                    <img
-                                      src={validateHttpsImageUrl(imgUrl).valid ? imgUrl : ''}
-                                      alt=""
-                                    />
-                                    <button
-                                      type="button"
-                                      aria-label="حذف الصورة"
-                                      onClick={() => removeGalleryImage(idx, imgIdx)}
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
-                                <label className="adm-gallery-add">
-                                  <i className={`fa-solid ${uploadingKey === `gallery-${idx}` ? 'fa-spinner fa-spin' : 'fa-plus'}`} />
-                                  <span>{uploadingKey === `gallery-${idx}` ? 'رفع...' : 'إضافة صور'}</span>
-                                  <input
-                                    type="file"
-                                    accept={ALLOWED_IMAGE_ACCEPT}
-                                    multiple
-                                    hidden
-                                    onChange={(e) => {
-                                      const selectedFiles = Array.from(e.target.files || []);
-                                      e.target.value = '';
-                                      if (selectedFiles.length) handleGalleryUpload(idx, selectedFiles);
-                                    }}
-                                  />
-                                </label>
-                              </div>
-                            </div>
-
-                            <div className="form-group" style={{ marginBottom: 0 }}>
-                              <label>وصف المشروع</label>
-                              <textarea
-                                className="form-control"
-                                rows="2"
-                                value={proj.description}
-                                onChange={(e) => updateProject(idx, 'description', e.target.value)}
-                              />
-                            </div>
+                    {isExpanded && (
+                      <div className="adm-proj-editor">
+                        <div className="adm-form-grid">
+                          <div className="form-group">
+                            <label>اسم المشروع</label>
+                            <input
+                              className="form-control"
+                              value={proj.title}
+                              onChange={(e) => updateProject(idx, 'title', e.target.value)}
+                            />
                           </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </motion.div>
+                          <div className="form-group">
+                            <label>التصنيف</label>
+                            <select
+                              className="form-control"
+                              value={proj.category}
+                              onChange={(e) => updateProject(idx, 'category', e.target.value)}
+                            >
+                              <option value="كمبوندات">كمبوندات</option>
+                              <option value="أبراج ومولات">أبراج ومولات</option>
+                              <option value="فلل ووحدات">فلل ووحدات</option>
+                            </select>
+                          </div>
+
+                          {/* Linked Client Selector: Existing Searchable Dropdown OR New Client */}
+                          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                            <div className="adm-client-link-head">
+                              <label style={{ marginBottom: 0 }}>العميل / المطور</label>
+                              <div className="adm-client-mode-pills">
+                                <button
+                                  type="button"
+                                  className={`filter-btn ${clientMode === 'existing' ? 'active' : ''}`}
+                                  onClick={() =>
+                                    setClientModeByProj((p) => ({ ...p, [idx]: 'existing' }))
+                                  }
+                                >
+                                  عميل سابق
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`filter-btn ${clientMode === 'new' ? 'active' : ''}`}
+                                  onClick={() => {
+                                    setClientPickerIdx(null);
+                                    setClientModeByProj((p) => ({ ...p, [idx]: 'new' }));
+                                  }}
+                                >
+                                  + عميل جديد
+                                </button>
+                              </div>
+                            </div>
+
+                            {clientMode === 'existing' ? (
+                              <div className="adm-client-picker">
+                                <button
+                                  type="button"
+                                  className="form-control adm-picker-trigger"
+                                  onClick={() => {
+                                    setClientSearch('');
+                                    setClientPickerIdx(clientPickerIdx === idx ? null : idx);
+                                  }}
+                                >
+                                  <span>{proj.client || 'اختر عميلاً من القائمة...'}</span>
+                                  <i
+                                    className={`fa-solid ${
+                                      clientPickerIdx === idx ? 'fa-chevron-up' : 'fa-chevron-down'
+                                    }`}
+                                  />
+                                </button>
+
+                                {clientPickerIdx === idx && (
+                                  <div className="adm-picker-menu">
+                                    <div className="adm-picker-search">
+                                      <i className="fa-solid fa-magnifying-glass" />
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        placeholder="ابحث بالاسم أو المنطقة..."
+                                        value={clientSearch}
+                                        onChange={(e) => setClientSearch(e.target.value)}
+                                      />
+                                    </div>
+                                    <div className="adm-picker-list">
+                                      {filteredClients.length === 0 ? (
+                                        <div className="adm-picker-empty">
+                                          لا يوجد عميل مطابق — اختر «+ عميل جديد» لإضافته
+                                        </div>
+                                      ) : (
+                                        filteredClients.map((cl, cIdx) => (
+                                          <button
+                                            key={`${cl.name}-${cIdx}`}
+                                            type="button"
+                                            className={`adm-picker-item ${
+                                              proj.client === cl.name ? 'is-selected' : ''
+                                            }`}
+                                            onClick={() => {
+                                              updateProject(idx, 'client', cl.name);
+                                              setClientPickerIdx(null);
+                                            }}
+                                          >
+                                            <strong>{cl.name}</strong>
+                                            <span>
+                                              {cl.tag}
+                                              {cl.phone ? ` · ${cl.phone}` : ''}
+                                            </span>
+                                          </button>
+                                        ))
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="adm-sub-box" style={{ marginTop: 8 }}>
+                                <div className="adm-client-row">
+                                  <input
+                                    className="form-control"
+                                    placeholder="اسم العميل / الشركة الجديدة"
+                                    value={newProjClientDraft.name}
+                                    onChange={(e) =>
+                                      setNewProjClientDraft((p) => ({ ...p, name: e.target.value }))
+                                    }
+                                  />
+                                  <input
+                                    className="form-control"
+                                    placeholder="العنوان / المنطقة"
+                                    value={newProjClientDraft.tag}
+                                    onChange={(e) =>
+                                      setNewProjClientDraft((p) => ({ ...p, tag: e.target.value }))
+                                    }
+                                  />
+                                  <input
+                                    className="form-control"
+                                    dir="ltr"
+                                    placeholder="رقم التليفون"
+                                    value={newProjClientDraft.phone}
+                                    onChange={(e) =>
+                                      setNewProjClientDraft((p) => ({ ...p, phone: e.target.value }))
+                                    }
+                                  />
+                                  <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    onClick={() => handleAttachNewClientToProject(idx)}
+                                  >
+                                    إضافة وربط
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="form-group">
+                            <label>مقياس الرسم</label>
+                            <input
+                              className="form-control"
+                              value={proj.scale}
+                              onChange={(e) => updateProject(idx, 'scale', e.target.value)}
+                            />
+                          </div>
+                          <div className="form-group">
+                            <label>مدة التنفيذ</label>
+                            <input
+                              className="form-control"
+                              value={proj.duration}
+                              onChange={(e) => updateProject(idx, 'duration', e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="form-group">
+                          <label>صورة الغلاف (رابط HTTPS أو رفع JPEG / PNG / WebP حتى 5MB)</label>
+                          <div className="adm-upload-row">
+                            <input
+                              className="form-control"
+                              dir="ltr"
+                              value={proj.coverImage}
+                              onChange={(e) => updateProject(idx, 'coverImage', e.target.value)}
+                              onBlur={(e) => {
+                                if (!e.target.value.trim()) return;
+                                const check = validateHttpsImageUrl(e.target.value);
+                                if (!check.valid) {
+                                  showNotice(check.error, 'err');
+                                }
+                              }}
+                            />
+                            <input
+                              id={`cover-upload-${proj.id}`}
+                              type="file"
+                              accept={ALLOWED_IMAGE_ACCEPT}
+                              hidden
+                              onChange={(e) => {
+                                const selectedFile = e.target.files?.[0];
+                                e.target.value = '';
+                                if (selectedFile) handleCoverUpload(idx, selectedFile);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="btn adm-upload-btn"
+                              onClick={() =>
+                                document.getElementById(`cover-upload-${proj.id}`)?.click()
+                              }
+                            >
+                              <i className="fa-solid fa-cloud-arrow-up" />
+                              {uploadingKey === `cover-${idx}` ? 'جاري الرفع...' : 'رفع غلاف'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="form-group">
+                          <label>معرض صور المشروع ({(proj.gallery || []).length})</label>
+                          <div className="adm-gallery-strip">
+                            {(proj.gallery || []).map((imgUrl, imgIdx) => (
+                              <div key={`${imgUrl}-${imgIdx}`} className="adm-gallery-item">
+                                <img
+                                  src={validateHttpsImageUrl(imgUrl).valid ? imgUrl : ''}
+                                  alt=""
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="حذف الصورة"
+                                  onClick={() => removeGalleryImage(idx, imgIdx)}
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                            <input
+                              id={`gallery-upload-${proj.id}`}
+                              type="file"
+                              accept={ALLOWED_IMAGE_ACCEPT}
+                              multiple
+                              hidden
+                              onChange={(e) => {
+                                const selectedFiles = Array.from(e.target.files || []);
+                                e.target.value = '';
+                                if (selectedFiles.length) handleGalleryUpload(idx, selectedFiles);
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="adm-gallery-add"
+                              onClick={() =>
+                                document.getElementById(`gallery-upload-${proj.id}`)?.click()
+                              }
+                            >
+                              <i
+                                className={`fa-solid ${
+                                  uploadingKey === `gallery-${idx}` ? 'fa-spinner fa-spin' : 'fa-plus'
+                                }`}
+                              />
+                              <span>
+                                {uploadingKey === `gallery-${idx}` ? 'رفع...' : 'إضافة صور'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label>وصف المشروع</label>
+                          <textarea
+                            className="form-control"
+                            rows="2"
+                            value={proj.description}
+                            onChange={(e) => updateProject(idx, 'description', e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </motion.div>
@@ -1699,6 +2207,90 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           )}
         </AnimatePresence>
       </main>
+
+      {/* Add Service Popup Modal */}
+      {showServiceModal && (
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 95 }}
+          onClick={() => setShowServiceModal(false)}
+        >
+          <div
+            className="modal-box adm-service-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="adm-projects-toolbar" style={{ marginBottom: 14 }}>
+              <h4>إضافة تخصص / خدمة جديدة</h4>
+              <button
+                type="button"
+                className="adm-icon-btn"
+                aria-label="إغلاق"
+                onClick={() => setShowServiceModal(false)}
+              >
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmAddService}>
+              <div className="form-group">
+                <label>عنوان الخدمة</label>
+                <input
+                  className="form-control"
+                  required
+                  autoFocus
+                  placeholder="مثال: ماكيتات المستشفيات والجامعات"
+                  value={newServiceDraft.title}
+                  onChange={(e) =>
+                    setNewServiceDraft((p) => ({ ...p, title: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="form-group">
+                <label>الأيقونة</label>
+                <select
+                  className="form-control"
+                  value={newServiceDraft.icon}
+                  onChange={(e) =>
+                    setNewServiceDraft((p) => ({ ...p, icon: e.target.value }))
+                  }
+                >
+                  <option value="fa-city">مدينة / كمبوند</option>
+                  <option value="fa-building">برج / مول</option>
+                  <option value="fa-house-chimney">فيلا / سكن</option>
+                  <option value="fa-lightbulb">إضاءة ذكية</option>
+                  <option value="fa-compass-drafting">تصميم هندسي</option>
+                  <option value="fa-cubes">مجسمات 3D</option>
+                  <option value="fa-layer-group">مخطط عام</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label>الوصف</label>
+                <textarea
+                  className="form-control"
+                  rows="3"
+                  required
+                  placeholder="اكتب وصفاً مختصراً للخدمة..."
+                  value={newServiceDraft.desc}
+                  onChange={(e) =>
+                    setNewServiceDraft((p) => ({ ...p, desc: e.target.value }))
+                  }
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setShowServiceModal(false)}
+                >
+                  إلغاء
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  <i className="fa-solid fa-plus" /> إضافة
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Floating Animated Toast */}
       <AnimatePresence>

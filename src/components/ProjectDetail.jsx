@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import SplitText from './reactbits/SplitText';
 import Magnet from './reactbits/Magnet';
+import { trackSiteEvent } from '../lib/analytics';
 
 const DEFAULT_PRINCIPLES = [
   {
@@ -45,6 +46,10 @@ export default function ProjectDetail({
     setHeroImgIdx(0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     document.title = `${project.title} | ${profile.brandName}`;
+    trackSiteEvent('project_view', {
+      targetId: String(project.id),
+      targetLabel: project.title,
+    });
   }, [project, profile.brandName]);
 
   const currentIdx = projects.findIndex((p) => p.id === project.id);

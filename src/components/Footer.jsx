@@ -1,8 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 
 export default function Footer({ profile, onOpenAdmin }) {
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
   const tapCountRef = useRef(0);
   const tapTimerRef = useRef(null);
 
@@ -27,14 +25,6 @@ export default function Footer({ profile, onOpenAdmin }) {
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
       }, 60);
     }
-  };
-
-  const handleSubscribe = (e) => {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setSubscribed(true);
-    setEmail('');
-    setTimeout(() => setSubscribed(false), 3500);
   };
 
   return (
@@ -88,28 +78,6 @@ export default function Footer({ profile, onOpenAdmin }) {
               ماكيتات معمارية وهندسية من القاهرة، بدقة المقياس وتفاصيل تُقنع
               المستثمر.
             </p>
-
-            <div className="footer-newsletter">
-              <h4>أخبار الورشة</h4>
-              <p>
-                رسائل قليلة في السنة: مشاريع جديدة، وصور من الورشة، ومواعيد
-                المعارض.
-              </p>
-              <form className="footer-sub-form" onSubmit={handleSubscribe}>
-                <input
-                  type="email"
-                  required
-                  placeholder="البريد الإلكتروني"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  aria-label="البريد الإلكتروني"
-                />
-                <button type="submit" className="footer-sub-btn">
-                  {subscribed ? 'تم الاشتراك ✓' : 'اشترك'}
-                  {!subscribed && <i className="fa-solid fa-arrow-left" />}
-                </button>
-              </form>
-            </div>
           </div>
 
           {/* Navigation Columns */}
