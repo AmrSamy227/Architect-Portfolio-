@@ -6150,3 +6150,135 @@ body {
   text-decoration: underline;
   white-space: nowrap;
 }
+
+
+/* ===== Portfolio Pagination & Mobile-App Responsive Analytics Tables ===== */
+.portfolio-pagination {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.portfolio-page-nums {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.portfolio-page-btn,
+.portfolio-page-num {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--ff);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.portfolio-page-num {
+  min-width: 40px;
+  justify-content: center;
+  padding: 8px 12px;
+}
+
+.portfolio-page-num.is-active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.portfolio-page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.adm-log-scroll-body {
+  max-height: 430px; /* ~10 rows visible; remainder scrolls smoothly */
+  overflow-y: auto;
+  border-radius: 12px;
+}
+
+.adm-log-scroll-body thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f6f2e8;
+}
+
+@media (max-width: 900px) {
+  .adm-analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .adm-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .adm-kpi-card {
+    padding: 14px 12px;
+  }
+
+  .adm-kpi-card strong {
+    font-size: 1.5rem;
+  }
+
+  .adm-log-scroll-body {
+    max-height: 520px;
+    padding-left: 2px;
+  }
+
+  .adm-log-table thead {
+    display: none;
+  }
+
+  .adm-log-table,
+  .adm-log-table tbody {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .adm-log-table tr {
+    display: grid;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .adm-log-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    border: 0;
+    white-space: normal;
+    text-align: left;
+    font-size: 0.84rem;
+  }
+
+  .adm-log-table td::before {
+    content: attr(data-label);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--mute);
+    text-align: right;
+    flex: none;
+  }
+}

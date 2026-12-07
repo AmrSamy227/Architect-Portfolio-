@@ -1630,12 +1630,12 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                         <tbody>
                           {analyticsSummary.dailyRows.map((row) => (
                             <tr key={row.day}>
-                              <td dir="ltr">{row.day}</td>
-                              <td><strong>{row.uniqueVisitors}</strong></td>
-                              <td>{row.pageViews}</td>
-                              <td>{row.projectViews}</td>
-                              <td>{row.whatsapp}</td>
-                              <td>{row.phone}</td>
+                              <td data-label="التاريخ" dir="ltr">{row.day}</td>
+                              <td data-label="زوار"><strong>{row.uniqueVisitors}</strong></td>
+                              <td data-label="صفحات">{row.pageViews}</td>
+                              <td data-label="مشاريع">{row.projectViews}</td>
+                              <td data-label="واتساب">{row.whatsapp}</td>
+                              <td data-label="هاتف">{row.phone}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1698,8 +1698,8 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       <tbody>
                         {analyticsSummary.visitorRows.slice(0, 50).map((vr) => (
                           <tr key={vr.visitorId}>
-                            <td dir="ltr">#{String(vr.visitorId).slice(0, 6)}</td>
-                            <td>
+                            <td data-label="معرف العميل" dir="ltr">#{String(vr.visitorId).slice(0, 6)}</td>
+                            <td data-label="مرات الزيارة">
                               <strong>{vr.pageViews}</strong>
                               {vr.pageViews > 1 && (
                                 <span style={{ color: 'var(--teal)', marginRight: 6, fontSize: '0.76rem' }}>
@@ -1707,11 +1707,11 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                                 </span>
                               )}
                             </td>
-                            <td>{vr.uniqueProjects}</td>
-                            <td>{vr.projectHits}</td>
-                            <td>{vr.whatsapp}</td>
-                            <td>{vr.phone}</td>
-                            <td dir="ltr">
+                            <td data-label="مشاريع مختلفة">{vr.uniqueProjects}</td>
+                            <td data-label="مشاهدات مشاريع">{vr.projectHits}</td>
+                            <td data-label="واتساب">{vr.whatsapp}</td>
+                            <td data-label="هاتف">{vr.phone}</td>
+                            <td data-label="آخر ظهور" dir="ltr">
                               {vr.lastSeen
                                 ? new Date(vr.lastSeen).toLocaleString('ar-EG', {
                                     dateStyle: 'short',
@@ -1758,7 +1758,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     <p>سيظهر هنا سجل كل زيارة أو ضغطة على الواتساب أو الهاتف أو مشروع.</p>
                   </div>
                 ) : (
-                  <div className="adm-table-scroll">
+                  <div className="adm-table-scroll adm-log-scroll-body">
                     <table className="adm-log-table">
                       <thead>
                         <tr>
@@ -1782,9 +1782,9 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                             : '';
                           return (
                             <tr key={ev.id}>
-                              <td dir="ltr">{dt}</td>
-                              <td dir="ltr">#{String(ev.visitor_id || '').slice(0, 6)}</td>
-                              <td>
+                              <td data-label="التاريخ والوقت" dir="ltr">{dt}</td>
+                              <td data-label="الزائر" dir="ltr">#{String(ev.visitor_id || '').slice(0, 6)}</td>
+                              <td data-label="نوع التفاعل">
                                 <span
                                   className="adm-inq-status-dot"
                                   style={{ background: badge.color }}
@@ -1792,7 +1792,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                                   {badge.label}
                                 </span>
                               </td>
-                              <td>{ev.target_label || ev.target_id || '—'}</td>
+                              <td data-label="التفاصيل">{ev.target_label || ev.target_id || '—'}</td>
                             </tr>
                           );
                         })}

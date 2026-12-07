@@ -9,8 +9,11 @@ const VIEW_OPTIONS = [
   { id: 'cols', label: 'أعمدة', icon: 'fa-table-columns' },
 ];
 
+const PROJECTS_PER_PAGE = 9;
+
 export default function Portfolio({ projects, onSelectProject }) {
   const [activeFilter, setActiveFilter] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
   const [viewMode, setViewMode] = useState('grid');
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -39,8 +42,15 @@ export default function Portfolio({ projects, onSelectProject }) {
       ? projects
       : projects.filter((proj) => proj.category === activeFilter);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PROJECTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginated = filtered.slice(
+    (safePage - 1) * PROJECTS_PER_PAGE,
+    safePage * PROJECTS_PER_PAGE
+  );
+
   const initialSlide =
-    filtered.length > 2 ? Math.floor((filtered.length - 1) / 2) : 0;
+    paginated.length > 2 ? Math.floor((paginated.length - 1) / 2) : 0;
 
   const centerSlideInCarousel = useCallback((idx, smooth = false) => {
     const container = carouselRef.current;
@@ -59,13 +69,17 @@ export default function Portfolio({ projects, onSelectProject }) {
   }, []);
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [activeFilter]);
+
+  useEffect(() => {
     setActiveSlide(initialSlide);
     if (!isMobile || !carouselRef.current) return;
     const raf = requestAnimationFrame(() => {
       centerSlideInCarousel(initialSlide, false);
     });
     return () => cancelAnimationFrame(raf);
-  }, [activeFilter, isMobile, initialSlide, centerSlideInCarousel]);
+  }, [activeFilter, safePage, isMobile, initialSlide, centerSlideInCarousel]);
 
   const handleCarouselScroll = useCallback(() => {
     const el = carouselRef.current;
@@ -154,7 +168,7 @@ export default function Portfolio({ projects, onSelectProject }) {
           }`}
           onScroll={handleCarouselScroll}
         >
-          {filtered.length === 0 ? (
+          {paginated.length === 0 ? (
             <p
               style={{
                 textAlign: 'center',
@@ -165,8 +179,9 @@ export default function Portfolio({ projects, onSelectProject }) {
               لا توجد مشاريع في هذا القسم حالياً.
             </p>
           ) : (
-            filtered.map((proj, i) => {
+            paginated.map((proj, i) => {
               const isActiveCard = isMobile && activeSlide === i;
+              const globalIndex = (safePage - 1) * PROJECTS_PER_PAGE + i;
               return (
                 <motion.article
                   key={proj.id}
@@ -205,7 +220,7 @@ export default function Portfolio({ projects, onSelectProject }) {
                         <div className="project-img-badges">
                           <span className="project-category-badge">{proj.category}</span>
                           <span className="project-scale-badge" dir="ltr">
-                            {String(i + 1).padStart(2, '0')} · {proj.scale || '1:100'}
+                            {String(globalIndex + 1).padStart(2, '0')} · {proj.scale || '1:100'}
                           </span>
                         </div>
                       }
@@ -241,9 +256,9 @@ export default function Portfolio({ projects, onSelectProject }) {
           )}
         </div>
 
-        {isMobile && filtered.length > 1 && (
+        {isMobile && paginated.length > 1 && (
           <div className="peek-dots" role="tablist" aria-label="مؤشر المشاريع">
-            {filtered.map((proj, idx) => (
+            {paginated.map((proj, idx) => (
               <button
                 key={proj.id}
                 type="button"
@@ -255,6 +270,48 @@ export default function Portfolio({ projects, onSelectProject }) {
               />
             ))}
           </div>
+        )}
+
+        {totalPages > 1 && (
+          <nav className="portfolio-pagination" aria-label="صفحات المشاريع">
+            <button
+              type="button"
+              className="portfolio-page-btn"
+              disabled={safePage <= 1}
+              onClick={() => {
+                setCurrentPage((p) => Math.max(1, p - 1));
+                document.getElementById('portfolio')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              <i className="fa-solid fa-arrow-right" /> السابق
+            </button>
+            <div className="portfolio-page-nums">
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  className={`portfolio-page-num ${safePage === pageNum ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setCurrentPage(pageNum);
+                    document.getElementById('portfolio')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  {pageNum}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="portfolio-page-btn"
+              disabled={safePage >= totalPages}
+              onClick={() => {
+                setCurrentPage((p) => Math.min(totalPages, p + 1));
+                document.getElementById('portfolio')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              التالي <i className="fa-solid fa-arrow-left" />
+            </button>
+          </nav>
         )}
       </div>
     </section>
