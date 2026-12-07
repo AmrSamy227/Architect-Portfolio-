@@ -104,6 +104,9 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [eventsLoading, setEventsLoading] = useState(false);
   const [missingEventsTable, setMissingEventsTable] = useState(false);
   const [selectedVisitorId, setSelectedVisitorId] = useState(null);
+  const [showResetAnalyticsModal, setShowResetAnalyticsModal] = useState(false);
+  const [resetScope, setResetScope] = useState('all');
+  const [resettingAnalytics, setResettingAnalytics] = useState(false);
   const [newInq, setNewInq] = useState({
     client_name: '',
     phone: '',
@@ -251,17 +254,23 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       0
     );
     const projectStats = Array.from(projMap.values())
-      .map((item) => ({
-        id: item.id,
-        title: item.title,
-        uniqueCount: item.visitors.size,
-        totalViews: item.totalViews,
-        pct:
-          totalUniqueProjectViewers > 0
-            ? Math.round((item.visitors.size / totalUniqueProjectViewers) * 100)
-            : 0,
-      }))
-      .sort((a, b) => b.uniqueCount - a.uniqueCount || b.totalViews - a.totalViews);
+      .map((item) => {
+        const uniqueCount = item.visitors.size;
+        const totalViews = item.totalViews;
+        const repeatCount = Math.max(totalViews - uniqueCount, 0);
+        return {
+          id: item.id,
+          title: item.title,
+          uniqueCount,
+          totalViews,
+          repeatCount,
+          pct:
+            totalUniqueProjectViewers > 0
+              ? Math.round((uniqueCount / totalUniqueProjectViewers) * 100)
+              : 0,
+        };
+      })
+      .sort((a, b) => b.uniqueCount - a.uniqueCount || b.repeatCount - a.repeatCount || b.totalViews - a.totalViews);
 
     // Per-visitor repeat & interest table (with per-project breakdown + timeline)
     const visitorMap = new Map();
@@ -732,6 +741,30 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       next[idx] = { ...next[idx], [key]: value };
       return { ...prev, testimonials: next };
     });
+  };
+
+  const handleConfirmResetAnalytics = async () => {
+    setResettingAnalytics(true);
+    try {
+      await clearAnalyticsInSupabase(resetScope);
+      if (resetScope === 'all') {
+        setEvents([]);
+      } else if (resetScope === 'project_view') {
+        setEvents((prev) => prev.filter((e) => e.event_type !== 'project_view'));
+      } else if (resetScope === 'page_view') {
+        setEvents((prev) => prev.filter((e) => e.event_type !== 'page_view'));
+      } else if (resetScope === 'contacts') {
+        const contactTypes = new Set(['whatsapp_click', 'phone_click', 'email_click', 'inquiry_submit']);
+        setEvents((prev) => prev.filter((e) => !contactTypes.has(e.event_type)));
+      }
+      setSelectedVisitorId(null);
+      setShowResetAnalyticsModal(false);
+      showNotice('تم تصفير البيانات المحددة بنجاح ✓');
+    } catch (err) {
+      showNotice(`تعذر التصفير: ${err?.message || ''}`, 'err');
+    } finally {
+      setResettingAnalytics(false);
+    }
   };
 
   if (authChecking) {
@@ -1587,6 +1620,38 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                 </div>
               )}
 
+              <div className="adm-projects-toolbar" style={{ marginBottom: 4 }}>
+                <div>
+                  <h4 style={{ margin: 0, fontFamily: 'var(--fh)' }}>إحصائيات الزوار والتفاعلات</h4>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--mute)' }}>
+                    متابعة الزوار الفعليين، تكرار المشاريع، وتصفير السجلات
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={loadAnalytics}
+                    disabled={eventsLoading}
+                  >
+                    <i className={`fa-solid fa-arrows-rotate ${eventsLoading ? 'fa-spin' : ''}`} />{' '}
+                    تحديث
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    style={{ color: '#a52828', borderColor: 'rgba(165, 40, 40, 0.28)' }}
+                    onClick={() => {
+                      setResetScope('all');
+                      setShowResetAnalyticsModal(true);
+                    }}
+                    disabled={events.length === 0}
+                  >
+                    <i className="fa-solid fa-rotate-left" /> Reset البيانات
+                  </button>
+                </div>
+              </div>
+
               <div className="adm-stats-grid">
                 <div className="adm-kpi-card">
                   <span className="adm-kpi-label">الزوار الفعليون (Unique)</span>
@@ -1688,6 +1753,11 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                           <span>{ps.title}</span>
                           <strong>
                             {ps.uniqueCount} عميل ({ps.pct}%) · {ps.totalViews} زيارة
+                            {ps.repeatCount > 0 && (
+                              <span className="adm-proj-repeat-pill">
+                                · {ps.repeatCount} تكرار
+                              </span>
+                            )}
                           </strong>
                         </div>
                         <div className="adm-type-track">
@@ -1770,17 +1840,12 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     <button
                       type="button"
                       className="btn btn-outline"
-                      onClick={async () => {
-                        try {
-                          await clearAnalyticsInSupabase();
-                          setEvents([]);
-                          showNotice('تم مسح سجل الزوار');
-                        } catch (err) {
-                          showNotice(`تعذر المسح: ${err?.message || ''}`, 'err');
-                        }
+                      onClick={() => {
+                        setResetScope('all');
+                        setShowResetAnalyticsModal(true);
                       }}
                     >
-                      <i className="fa-regular fa-trash-can" /> مسح السجل
+                      <i className="fa-regular fa-trash-can" /> مسح / Reset
                     </button>
                   )}
                 </div>
@@ -2358,6 +2423,73 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           )}
         </AnimatePresence>
       </main>
+
+      {/* Scoped Analytics Reset Modal */}
+      {showResetAnalyticsModal && (
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 97 }}
+          onClick={() => setShowResetAnalyticsModal(false)}
+        >
+          <div
+            className="modal-box adm-service-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="adm-projects-toolbar" style={{ marginBottom: 14 }}>
+              <h4>تصفير بيانات الزيارات (Reset)</h4>
+              <button
+                type="button"
+                className="adm-icon-btn"
+                aria-label="إغلاق"
+                onClick={() => setShowResetAnalyticsModal(false)}
+              >
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.84rem', color: 'var(--mute)', margin: '0 0 14px' }}>
+              اختر نوع البيانات التي تريد مسحها لتبدأ التتبع من جديد (لا يؤثر على المشاريع أو الطلبات):
+            </p>
+            <div style={{ display: 'grid', gap: 8, marginBottom: 18 }}>
+              {[
+                { id: 'all', label: 'تصفير الكل (جميع الزيارات والمشاهدات والتفاعلات)' },
+                { id: 'project_view', label: 'مشاهدات وتكرارات المشاريع فقط' },
+                { id: 'page_view', label: 'زيارات الصفحات فقط' },
+                { id: 'contacts', label: 'تفاعلات التواصل فقط (واتساب، هاتف، بريد، طلبات)' },
+              ].map((opt) => (
+                <label key={opt.id} className={`adm-reset-option ${resetScope === opt.id ? 'is-selected' : ''}`}>
+                  <input
+                    type="radio"
+                    name="resetScope"
+                    value={opt.id}
+                    checked={resetScope === opt.id}
+                    onChange={() => setResetScope(opt.id)}
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setShowResetAnalyticsModal(false)}
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ background: '#a52828', borderColor: '#a52828' }}
+                disabled={resettingAnalytics}
+                onClick={handleConfirmResetAnalytics}
+              >
+                <i className={`fa-solid ${resettingAnalytics ? 'fa-spinner fa-spin' : 'fa-trash-can'}`} />{' '}
+                {resettingAnalytics ? 'جاري التصفير...' : 'تأكيد التصفير'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Visitor Detail Popup Modal */}
       {selectedVisitorId && (() => {

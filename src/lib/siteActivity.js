@@ -117,8 +117,26 @@ export async function fetchAnalyticsFromSupabase(limit = 1000) {
   return { data: data || [], missingTable: false };
 }
 
-export async function clearAnalyticsInSupabase() {
+export async function clearAnalyticsInSupabase(scope = 'all') {
   if (!supabase) throw new Error('Supabase client is not configured');
-  const { error } = await supabase.from('site_events').delete().gte('id', 0);
+
+  let query = supabase.from('site_events').delete();
+  if (scope === 'project_view') {
+    query = query.eq('event_type', 'project_view');
+  } else if (scope === 'page_view') {
+    query = query.eq('event_type', 'page_view');
+  } else if (scope === 'contacts') {
+    query = query.in('event_type', ['whatsapp_click', 'phone_click', 'email_click', 'inquiry_submit']);
+  } else {
+    query = query.gte('id', 0);
+  }
+
+  const { error } = await query;
   if (error) throw error;
+
+  try {
+    localStorage.removeItem(DEDUP_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
