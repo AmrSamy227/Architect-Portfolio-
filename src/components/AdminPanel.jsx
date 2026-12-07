@@ -721,11 +721,14 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     });
   };
 
+  const [newClientHighlightIdx, setNewClientHighlightIdx] = useState(null);
+
   const addClient = () => {
     setDraft((prev) => ({
       ...prev,
-      clients: [...prev.clients, { name: 'شركة تطوير جديدة', tag: 'القاهرة الجديدة', phone: '' }],
+      clients: [{ name: '', tag: '', phone: '' }, ...prev.clients],
     }));
+    setNewClientHighlightIdx(0);
   };
 
   const deleteClient = (idx) => {
@@ -1760,7 +1763,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       لا توجد زيارات مسجلة حتى الآن.
                     </p>
                   ) : (
-                    <div className="adm-table-scroll">
+                    <div className="adm-table-scroll adm-analytics-card-scroll">
                       <table className="adm-log-table">
                         <thead>
                           <tr>
@@ -1798,7 +1801,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       مشاهدة (بفاصل 5 دقائق)
                     </span>
                   </div>
-                  <div className="adm-type-bars">
+                  <div className="adm-type-bars adm-analytics-card-scroll">
                     {analyticsSummary.projectStats.map((ps) => (
                       <div key={ps.id} className="adm-type-row">
                         <div className="adm-type-meta">
@@ -2399,39 +2402,52 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     <i className="fa-solid fa-plus" /> إضافة شريك
                   </button>
                 </div>
-                <div style={{ display: 'grid', gap: 10 }}>
-                  {draft.clients.map((cl, idx) => (
-                    <div key={idx} className="adm-client-row">
-                      <input
-                        className="form-control"
-                        placeholder="اسم المطور أو الشركة"
-                        value={cl.name}
-                        onChange={(e) => updateClient(idx, 'name', e.target.value)}
-                      />
-                      <input
-                        className="form-control"
-                        placeholder="العنوان / المنطقة"
-                        value={cl.tag}
-                        onChange={(e) => updateClient(idx, 'tag', e.target.value)}
-                      />
-                      <input
-                        className="form-control"
-                        dir="ltr"
-                        placeholder="رقم التليفون"
-                        value={cl.phone || ''}
-                        onChange={(e) => updateClient(idx, 'phone', e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="adm-icon-btn is-del"
-                        aria-label="حذف الشريك"
-                        onClick={() => deleteClient(idx)}
+                <div className="adm-clients-scroll">
+                  {draft.clients.map((cl, idx) => {
+                    const needsFill =
+                      (newClientHighlightIdx === idx || !cl.name?.trim()) && !cl.name?.trim();
+                    return (
+                      <div
+                        key={idx}
+                        className={`adm-client-row ${needsFill ? 'is-new-pending' : ''}`}
                       >
-                        <i className="fa-regular fa-trash-can" />
-                      </button>
-                    </div>
-                  ))}
+                        <input
+                          className="form-control"
+                          placeholder="اسم المطور أو الشركة *"
+                          value={cl.name}
+                          onChange={(e) => {
+                            if (newClientHighlightIdx === idx && e.target.value.trim()) {
+                              setNewClientHighlightIdx(null);
+                            }
+                            updateClient(idx, 'name', e.target.value);
+                          }}
+                        />
+                        <input
+                          className="form-control"
+                          placeholder="العنوان / المنطقة"
+                          value={cl.tag}
+                          onChange={(e) => updateClient(idx, 'tag', e.target.value)}
+                        />
+                        <input
+                          className="form-control"
+                          dir="ltr"
+                          placeholder="رقم التليفون"
+                          value={cl.phone || ''}
+                          onChange={(e) => updateClient(idx, 'phone', e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="adm-icon-btn is-del"
+                          aria-label="حذف الشريك"
+                          onClick={() => deleteClient(idx)}
+                        >
+                          <i className="fa-regular fa-trash-can" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
+                {renderInlineSaveBar()}
               </div>
 
               <div className="adm-panel-card">
