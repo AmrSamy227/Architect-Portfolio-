@@ -261,6 +261,16 @@ export async function fetchSiteDataFromSupabase() {
   }
 }
 
+function withTimeout(promise, ms = 15000, message = 'انتهت مهلة الاتصال بالخادم، تحقق من الإنترنت وحاول مرة أخرى.') {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 export async function saveAllToSupabase(draft) {
   if (!supabase) throw new Error('Supabase client is not configured');
 
@@ -286,22 +296,25 @@ export async function saveAllToSupabase(draft) {
     }
   }
 
-  const { error: settingsErr } = await supabase.from('site_settings').upsert(
-    {
-      id: 1,
-      profile: draft.profile,
-      services: draft.services,
-      clients: draft.clients,
-      testimonials: draft.testimonials,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'id' }
+  // Run site_settings upsert & projects ID lookup in parallel with a strict 15s timeout
+  const [{ error: settingsErr }, { data: existingRows, error: fetchErr }] = await withTimeout(
+    Promise.all([
+      supabase.from('site_settings').upsert(
+        {
+          id: 1,
+          profile: draft.profile,
+          services: draft.services,
+          clients: draft.clients,
+          testimonials: draft.testimonials,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      ),
+      supabase.from('projects').select('id'),
+    ]),
+    15000
   );
   if (settingsErr) throw settingsErr;
-
-  const { data: existingRows, error: fetchErr } = await supabase
-    .from('projects')
-    .select('id');
   if (fetchErr) throw fetchErr;
 
   const keepIds = new Set(draft.projects.map((p) => Number(p.id)));
@@ -310,10 +323,10 @@ export async function saveAllToSupabase(draft) {
     .filter((id) => !keepIds.has(id));
 
   if (deleteIds.length > 0) {
-    const { error: delErr } = await supabase
-      .from('projects')
-      .delete()
-      .in('id', deleteIds);
+    const { error: delErr } = await withTimeout(
+      supabase.from('projects').delete().in('id', deleteIds),
+      15000
+    );
     if (delErr) throw delErr;
   }
 
@@ -330,9 +343,10 @@ export async function saveAllToSupabase(draft) {
       gallery: Array.isArray(p.gallery) && p.gallery.length > 0 ? p.gallery : [p.coverImage].filter(Boolean),
       sort_order: idx + 1,
     }));
-    const { error: upsertErr } = await supabase
-      .from('projects')
-      .upsert(payload, { onConflict: 'id' });
+    const { error: upsertErr } = await withTimeout(
+      supabase.from('projects').upsert(payload, { onConflict: 'id' }),
+      15000
+    );
     if (upsertErr) throw upsertErr;
   }
 
