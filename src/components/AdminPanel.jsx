@@ -785,6 +785,12 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     }
   };
 
+  const handleDiscardChanges = () => {
+    setDraft(structuredClone(appData));
+    setIsAddingClient(false);
+    showNotice('تم التراجع عن التعديلات غير المحفوظة');
+  };
+
   const renderInlineSaveBar = () => (
     <div className="adm-inline-save-row">
       {isDirty ? (
@@ -794,15 +800,27 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       ) : (
         <span className="adm-inline-saved-hint">جميع التعديلات محفوظة</span>
       )}
-      <button
-        type="button"
-        className={`btn adm-save-btn ${isDirty ? 'is-dirty' : ''}`}
-        onClick={handleSave}
-        disabled={saving}
-      >
-        <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
-        {saving ? 'جاري النشر...' : 'حفظ ونشر للجميع'}
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        {isDirty && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={handleDiscardChanges}
+            disabled={saving}
+          >
+            <i className="fa-solid fa-rotate-left" /> تراجع
+          </button>
+        )}
+        <button
+          type="button"
+          className={`btn adm-save-btn ${isDirty ? 'is-dirty' : ''}`}
+          onClick={handleSave}
+          disabled={saving}
+        >
+          <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
+          {saving ? 'جاري النشر...' : 'حفظ ونشر للجميع'}
+        </button>
+      </div>
     </div>
   );
 
@@ -930,22 +948,6 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           </div>
 
           <div className="adm-top-actions">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              className={`btn adm-save-btn ${isDirty ? 'is-dirty' : ''}`}
-              onClick={handleSave}
-              disabled={saving}
-            >
-              <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
-              {saving ? 'جاري النشر...' : 'حفظ ونشر للجميع'}
-            </motion.button>
-            <button type="button" className="btn adm-btn-dark-ghost" onClick={handleExport} title="تصدير JSON">
-              <i className="fa-solid fa-download" /> <span>تصدير</span>
-            </button>
-            <button type="button" className="btn adm-btn-dark-ghost" onClick={handleReset} title="استعادة الافتراضي">
-              <i className="fa-solid fa-rotate-left" /> <span>افتراضي</span>
-            </button>
             <button type="button" className="btn adm-btn-dark-ghost" onClick={onBack}>
               <i className="fa-solid fa-arrow-up-right-from-square" /> <span>الموقع</span>
             </button>
@@ -2476,6 +2478,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     );
                   })}
                 </div>
+                {renderInlineSaveBar()}
               </div>
 
               <div className="adm-panel-card">
@@ -2800,46 +2803,6 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           </div>
         </div>
       )}
-
-      {/* Sticky Floating Unsaved-Changes Bar */}
-      <AnimatePresence>
-        {isDirty && (
-          <motion.div
-            className="adm-floating-savebar"
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-          >
-            <div className="adm-floating-savebar-text">
-              <i className="fa-solid fa-circle-dot" />
-              <span>لديك تعديلات غير منشورة</span>
-            </div>
-            <div className="adm-floating-savebar-actions">
-              <button
-                type="button"
-                className="btn btn-outline adm-discard-btn"
-                onClick={() => {
-                  setDraft(structuredClone(appData));
-                  showNotice('تم التراجع عن التعديلات غير المحفوظة');
-                }}
-                disabled={saving}
-              >
-                تراجع
-              </button>
-              <button
-                type="button"
-                className="btn adm-save-btn is-dirty"
-                onClick={handleSave}
-                disabled={saving}
-              >
-                <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
-                {saving ? 'جاري النشر...' : 'حفظ ونشر الآن'}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Floating Animated Toast */}
       <AnimatePresence>
