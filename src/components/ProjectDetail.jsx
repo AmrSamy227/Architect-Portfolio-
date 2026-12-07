@@ -46,11 +46,16 @@ export default function ProjectDetail({
     setHeroImgIdx(0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     document.title = `${project.title} | ${profile.brandName}`;
+  }, [project, profile.brandName]);
+
+  // Track project_view keyed strictly on project.id so background data refresh never double-counts
+  useEffect(() => {
+    if (!project?.id) return;
     trackSiteEvent('project_view', {
       targetId: String(project.id),
       targetLabel: project.title,
     });
-  }, [project, profile.brandName]);
+  }, [project?.id, project?.title]);
 
   const currentIdx = projects.findIndex((p) => p.id === project.id);
   const prevProject =

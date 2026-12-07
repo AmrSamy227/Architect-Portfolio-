@@ -18,6 +18,7 @@ import {
 import {
   clearAnalyticsInSupabase,
   fetchAnalyticsFromSupabase,
+  markAsAdminBrowser,
 } from '../lib/siteActivity';
 
 const ADMIN_TABS = [
@@ -131,6 +132,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
         await supabase.auth.signOut();
         setSession(null);
       } else {
+        if (current) markAsAdminBrowser();
         setSession(current);
       }
       setAuthChecking(false);
@@ -141,6 +143,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
         setSession(null);
         setAuthError('هذا الحساب لا يملك صلاحية الإدارة.');
       } else {
+        if (nextSession) markAsAdminBrowser();
         setSession(nextSession || null);
       }
     });
@@ -221,40 +224,95 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       .map((d) => ({ ...d, uniqueVisitors: d.visitors.size }))
       .sort((a, b) => b.day.localeCompare(a.day));
 
-    // Per-project view counts & percentages
-    const totalProjViews = projectViews.length;
-    const projCountMap = new Map();
+    // Per-project UNIQUE visitors + total returning views (5m+ apart)
+    const projMap = new Map();
     projectViews.forEach((ev) => {
       const key = ev.target_id || ev.target_label || 'unknown';
       const label = ev.target_label || `مشروع #${key}`;
-      const cur = projCountMap.get(key) || { id: key, title: label, count: 0 };
-      cur.count += 1;
-      projCountMap.set(key, cur);
+      const cur = projMap.get(key) || {
+        id: key,
+        title: label,
+        visitors: new Set(),
+        totalViews: 0,
+      };
+      cur.visitors.add(ev.visitor_id);
+      cur.totalViews += 1;
+      projMap.set(key, cur);
     });
-    // Include all portfolio projects so 0-view ones are visible too
     draft.projects.forEach((p) => {
       const key = String(p.id);
-      if (!projCountMap.has(key)) {
-        projCountMap.set(key, { id: key, title: p.title, count: 0 });
+      if (!projMap.has(key)) {
+        projMap.set(key, { id: key, title: p.title, visitors: new Set(), totalViews: 0 });
       }
     });
-    const projectStats = Array.from(projCountMap.values())
+    const totalUniqueProjectViewers = Array.from(projMap.values()).reduce(
+      (sum, item) => sum + item.visitors.size,
+      0
+    );
+    const projectStats = Array.from(projMap.values())
       .map((item) => ({
-        ...item,
-        pct: totalProjViews > 0 ? Math.round((item.count / totalProjViews) * 100) : 0,
+        id: item.id,
+        title: item.title,
+        uniqueCount: item.visitors.size,
+        totalViews: item.totalViews,
+        pct:
+          totalUniqueProjectViewers > 0
+            ? Math.round((item.visitors.size / totalUniqueProjectViewers) * 100)
+            : 0,
       }))
-      .sort((a, b) => b.count - a.count);
+      .sort((a, b) => b.uniqueCount - a.uniqueCount || b.totalViews - a.totalViews);
+
+    // Per-visitor repeat & interest table
+    const visitorMap = new Map();
+    events.forEach((ev) => {
+      const vid = ev.visitor_id || 'unknown';
+      const cur = visitorMap.get(vid) || {
+        visitorId: vid,
+        totalEvents: 0,
+        pageViews: 0,
+        projects: new Set(),
+        projectHits: 0,
+        whatsapp: 0,
+        phone: 0,
+        lastSeen: ev.created_at || '',
+        firstSeen: ev.created_at || '',
+      };
+      cur.totalEvents += 1;
+      if (ev.event_type === 'page_view') cur.pageViews += 1;
+      if (ev.event_type === 'project_view') {
+        cur.projectHits += 1;
+        if (ev.target_id) cur.projects.add(ev.target_id);
+      }
+      if (ev.event_type === 'whatsapp_click') cur.whatsapp += 1;
+      if (ev.event_type === 'phone_click') cur.phone += 1;
+      if (ev.created_at && ev.created_at > cur.lastSeen) cur.lastSeen = ev.created_at;
+      if (ev.created_at && (!cur.firstSeen || ev.created_at < cur.firstSeen)) {
+        cur.firstSeen = ev.created_at;
+      }
+      visitorMap.set(vid, cur);
+    });
+    const visitorRows = Array.from(visitorMap.values())
+      .map((v) => ({
+        ...v,
+        uniqueProjects: v.projects.size,
+      }))
+      .sort((a, b) => b.totalEvents - a.totalEvents || b.lastSeen.localeCompare(a.lastSeen));
+
+    const returningVisitors = visitorRows.filter((v) => v.pageViews > 1 || v.projectHits > v.uniqueProjects).length;
 
     return {
       uniqueVisitors,
+      returningVisitors,
       pageViews,
-      totalProjViews,
+      totalProjViews: projectViews.length,
+      totalUniqueProjectViewers,
       whatsappClicks,
       phoneClicks,
       emailClicks,
       inquirySubmits,
       dailyRows,
       projectStats,
+      visitorRows,
     };
   }, [events, draft.projects]);
 
@@ -1503,9 +1561,11 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
 
               <div className="adm-stats-grid">
                 <div className="adm-kpi-card">
-                  <span className="adm-kpi-label">إجمالي الزوار / المشاهدات</span>
+                  <span className="adm-kpi-label">الزوار الفعليون (Unique)</span>
                   <strong>{analyticsSummary.uniqueVisitors}</strong>
-                  <small>{analyticsSummary.pageViews} زيارة صفحة مسجلة</small>
+                  <small>
+                    {analyticsSummary.pageViews} زيارة · {analyticsSummary.returningVisitors} عائد مهتم
+                  </small>
                 </div>
                 <div className="adm-kpi-card">
                   <span className="adm-kpi-label">تفاعل واتساب</span>
@@ -1587,8 +1647,11 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                 {/* Project Views % */}
                 <div className="adm-panel-card">
                   <div className="adm-panel-head" style={{ marginBottom: 14 }}>
-                    <h4>نسبة مشاهدات كل مشروع</h4>
-                    <span>إجمالي مشاهدات المشاريع: {analyticsSummary.totalProjViews}</span>
+                    <h4>نسبة مشاهدات كل مشروع (عملاء فعليون)</h4>
+                    <span>
+                      {analyticsSummary.totalUniqueProjectViewers} عميل · {analyticsSummary.totalProjViews}{' '}
+                      مشاهدة (بفاصل 5 دقائق)
+                    </span>
                   </div>
                   <div className="adm-type-bars">
                     {analyticsSummary.projectStats.map((ps) => (
@@ -1596,7 +1659,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                         <div className="adm-type-meta">
                           <span>{ps.title}</span>
                           <strong>
-                            {ps.count} ({ps.pct}%)
+                            {ps.uniqueCount} عميل ({ps.pct}%) · {ps.totalViews} زيارة
                           </strong>
                         </div>
                         <div className="adm-type-track">
@@ -1606,6 +1669,62 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Repeat Visitors & Interest Frequency Table */}
+              <div className="adm-panel-card">
+                <div className="adm-panel-head" style={{ marginBottom: 14 }}>
+                  <h4>تكرار زيارات العملاء والعودة (بفاصل 5 دقائق)</h4>
+                  <span>يوضح عدد مرات رجوع كل عميل للموقع أو المشاريع وتفاعلاته</span>
+                </div>
+                {analyticsSummary.visitorRows.length === 0 ? (
+                  <p style={{ fontSize: '0.84rem', color: 'var(--mute)' }}>
+                    لا توجد بيانات زوار بعد.
+                  </p>
+                ) : (
+                  <div className="adm-table-scroll">
+                    <table className="adm-log-table">
+                      <thead>
+                        <tr>
+                          <th>معرف العميل</th>
+                          <th>مرات الزيارة</th>
+                          <th>مشاريع مختلفة</th>
+                          <th>مشاهدات مشاريع</th>
+                          <th>واتساب</th>
+                          <th>هاتف</th>
+                          <th>آخر ظهور</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {analyticsSummary.visitorRows.slice(0, 50).map((vr) => (
+                          <tr key={vr.visitorId}>
+                            <td dir="ltr">#{String(vr.visitorId).slice(0, 6)}</td>
+                            <td>
+                              <strong>{vr.pageViews}</strong>
+                              {vr.pageViews > 1 && (
+                                <span style={{ color: 'var(--teal)', marginRight: 6, fontSize: '0.76rem' }}>
+                                  (عائد)
+                                </span>
+                              )}
+                            </td>
+                            <td>{vr.uniqueProjects}</td>
+                            <td>{vr.projectHits}</td>
+                            <td>{vr.whatsapp}</td>
+                            <td>{vr.phone}</td>
+                            <td dir="ltr">
+                              {vr.lastSeen
+                                ? new Date(vr.lastSeen).toLocaleString('ar-EG', {
+                                    dateStyle: 'short',
+                                    timeStyle: 'short',
+                                  })
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
               {/* Detailed Visitor Interaction Log */}
