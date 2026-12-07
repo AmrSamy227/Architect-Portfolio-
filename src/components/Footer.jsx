@@ -136,8 +136,12 @@ export default function Footer({ profile, onOpenAdmin }) {
 
         <div className="footer-bottom-bar">
           <p onClick={handleStealthTap} style={{ userSelect: 'none' }}>
-            {profile.brandName} {new Date().getFullYear()} &copy; | تنفيذ م. عمرو سامي و{' '}
-            {profile.engineerName}
+            جميع الحقوق محفوظة{' '}
+            <span dir="ltr">&copy; {new Date().getFullYear()} {profile.brandName}</span>
+            {' · '}تنفيذ{' '}
+            <span style={{ color: '#d4a96a', fontWeight: 600 }}>
+              م. عمرو سامي - {profile.engineerName}
+            </span>
           </p>
           <div className="footer-bottom-links">
             <a href={`mailto:${profile.email}`}>{profile.email}</a>
