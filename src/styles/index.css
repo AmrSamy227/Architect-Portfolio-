@@ -6461,3 +6461,91 @@ body {
 .adm-reset-option input {
   accent-color: #a52828;
 }
+
+
+/* ===== Inline Form Save Bar & Floating Unsaved Save Bar ===== */
+.adm-inline-save-row {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.adm-inline-dirty-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #b58a56;
+}
+
+.adm-inline-saved-hint {
+  font-size: 0.8rem;
+  color: var(--mute);
+}
+
+.adm-floating-savebar {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 85;
+  width: min(560px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(20, 18, 13, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 169, 106, 0.45);
+  box-shadow: 0 22px 48px -14px rgba(0, 0, 0, 0.52);
+  color: #faf8f3;
+}
+
+.adm-floating-savebar-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding-inline-start: 6px;
+}
+
+.adm-floating-savebar-text i {
+  color: #d4a96a;
+  font-size: 0.72rem;
+}
+
+.adm-floating-savebar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adm-discard-btn {
+  padding: 8px 14px;
+  min-height: 36px;
+  font-size: 0.8rem;
+  color: #faf8f3;
+  border-color: rgba(250, 248, 243, 0.25);
+}
+
+@media (max-width: 600px) {
+  .adm-floating-savebar {
+    border-radius: 18px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+  .adm-floating-savebar-actions {
+    justify-content: space-between;
+  }
+}

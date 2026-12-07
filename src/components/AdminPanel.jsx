@@ -767,6 +767,27 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     }
   };
 
+  const renderInlineSaveBar = () => (
+    <div className="adm-inline-save-row">
+      {isDirty ? (
+        <span className="adm-inline-dirty-hint">
+          <i className="fa-solid fa-circle-dot" /> توجد تعديلات غير منشورة
+        </span>
+      ) : (
+        <span className="adm-inline-saved-hint">جميع التعديلات محفوظة</span>
+      )}
+      <button
+        type="button"
+        className={`btn adm-save-btn ${isDirty ? 'is-dirty' : ''}`}
+        onClick={handleSave}
+        disabled={saving}
+      >
+        <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
+        {saving ? 'جاري النشر...' : 'حفظ ونشر للجميع'}
+      </button>
+    </div>
+  );
+
   if (authChecking) {
     return (
       <div className="adm-login-shell">
@@ -1625,6 +1646,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                   onChange={(e) => updateProfile('aboutText', e.target.value)}
                 />
               </div>
+              {renderInlineSaveBar()}
             </motion.div>
           )}
 
@@ -2276,6 +2298,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                             onChange={(e) => updateProject(idx, 'description', e.target.value)}
                           />
                         </div>
+                        {renderInlineSaveBar()}
                       </div>
                     )}
                   </div>
@@ -2353,6 +2376,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                   </div>
                 ))}
               </div>
+              {renderInlineSaveBar()}
             </motion.div>
           )}
 
@@ -2448,6 +2472,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     </div>
                   ))}
                 </div>
+                {renderInlineSaveBar()}
               </div>
             </motion.div>
           )}
@@ -2731,6 +2756,46 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           </div>
         </div>
       )}
+
+      {/* Sticky Floating Unsaved-Changes Bar */}
+      <AnimatePresence>
+        {isDirty && (
+          <motion.div
+            className="adm-floating-savebar"
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          >
+            <div className="adm-floating-savebar-text">
+              <i className="fa-solid fa-circle-dot" />
+              <span>لديك تعديلات غير منشورة</span>
+            </div>
+            <div className="adm-floating-savebar-actions">
+              <button
+                type="button"
+                className="btn btn-outline adm-discard-btn"
+                onClick={() => {
+                  setDraft(structuredClone(appData));
+                  showNotice('تم التراجع عن التعديلات غير المحفوظة');
+                }}
+                disabled={saving}
+              >
+                تراجع
+              </button>
+              <button
+                type="button"
+                className="btn adm-save-btn is-dirty"
+                onClick={handleSave}
+                disabled={saving}
+              >
+                <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
+                {saving ? 'جاري النشر...' : 'حفظ ونشر الآن'}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Animated Toast */}
       <AnimatePresence>
