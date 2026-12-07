@@ -107,6 +107,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [showResetAnalyticsModal, setShowResetAnalyticsModal] = useState(false);
   const [resetScope, setResetScope] = useState('all');
   const [resettingAnalytics, setResettingAnalytics] = useState(false);
+  const [isAddingClient, setIsAddingClient] = useState(false);
   const [newInq, setNewInq] = useState({
     client_name: '',
     phone: '',
@@ -721,21 +722,35 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     });
   };
 
-  const [newClientHighlightIdx, setNewClientHighlightIdx] = useState(null);
-
   const addClient = () => {
+    if (isAddingClient && !draft.clients[0]?.name?.trim()) {
+      showNotice('أدخل اسم الشركة المظلل بالأحمر أولاً ثم اضغط حفظ', 'err');
+      return;
+    }
     setDraft((prev) => ({
       ...prev,
       clients: [{ name: '', tag: '', phone: '' }, ...prev.clients],
     }));
-    setNewClientHighlightIdx(0);
+    setIsAddingClient(true);
   };
 
   const deleteClient = (idx) => {
+    if (idx === 0 && isAddingClient) {
+      setIsAddingClient(false);
+    }
     setDraft((prev) => ({
       ...prev,
       clients: prev.clients.filter((_, i) => i !== idx),
     }));
+  };
+
+  const handleSaveNewClient = async () => {
+    if (!draft.clients[0]?.name?.trim()) {
+      showNotice('يرجى إدخال اسم المطور أو الشركة قبل الحفظ', 'err');
+      return;
+    }
+    await handleSave();
+    setIsAddingClient(false);
   };
 
   const updateTestimonial = (idx, key, value) => {
@@ -1763,7 +1778,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       لا توجد زيارات مسجلة حتى الآن.
                     </p>
                   ) : (
-                    <div className="adm-table-scroll adm-analytics-card-scroll">
+                    <div className="adm-table-scroll adm-analytics-scroll">
                       <table className="adm-log-table">
                         <thead>
                           <tr>
@@ -1801,7 +1816,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       مشاهدة (بفاصل 5 دقائق)
                     </span>
                   </div>
-                  <div className="adm-type-bars adm-analytics-card-scroll">
+                  <div className="adm-type-bars adm-analytics-scroll">
                     {analyticsSummary.projectStats.map((ps) => (
                       <div key={ps.id} className="adm-type-row">
                         <div className="adm-type-meta">
@@ -1835,7 +1850,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     لا توجد بيانات زوار بعد.
                   </p>
                 ) : (
-                  <div className="adm-table-scroll">
+                  <div className="adm-table-scroll adm-analytics-scroll">
                     <table className="adm-log-table">
                       <thead>
                         <tr>
@@ -2395,32 +2410,46 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
               <div className="adm-panel-card">
                 <div className="adm-projects-toolbar" style={{ marginBottom: 16 }}>
                   <div>
-                    <h4>المطورون العقاريون والشركاء</h4>
+                    <h4>المطورون العقاريون والشركاء ({draft.clients.length})</h4>
                     <span>تظهر أسماء الشركاء في الشريط المتحرك.</span>
                   </div>
-                  <button type="button" className="btn btn-primary" onClick={addClient}>
-                    <i className="fa-solid fa-plus" /> إضافة شريك
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {isAddingClient && (
+                      <button
+                        type="button"
+                        className="btn adm-save-btn is-dirty"
+                        onClick={handleSaveNewClient}
+                        disabled={saving}
+                      >
+                        <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-check'}`} />{' '}
+                        {saving ? 'جاري الحفظ...' : 'حفظ الشريك'}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-primary" onClick={addClient}>
+                      <i className="fa-solid fa-plus" /> إضافة شريك
+                    </button>
+                  </div>
                 </div>
                 <div className="adm-clients-scroll">
                   {draft.clients.map((cl, idx) => {
-                    const needsFill =
-                      (newClientHighlightIdx === idx || !cl.name?.trim()) && !cl.name?.trim();
+                    const isNewHighlight = isAddingClient && idx === 0;
                     return (
                       <div
                         key={idx}
-                        className={`adm-client-row ${needsFill ? 'is-new-pending' : ''}`}
+                        className={`adm-client-row ${isNewHighlight ? 'is-new-required' : ''}`}
                       >
                         <input
-                          className="form-control"
-                          placeholder="اسم المطور أو الشركة *"
+                          className={`form-control ${
+                            isNewHighlight && !cl.name?.trim() ? 'adm-input-required' : ''
+                          }`}
+                          autoFocus={isNewHighlight}
+                          placeholder={
+                            isNewHighlight
+                              ? 'اسم المطور أو الشركة (مطلوب) *'
+                              : 'اسم المطور أو الشركة'
+                          }
                           value={cl.name}
-                          onChange={(e) => {
-                            if (newClientHighlightIdx === idx && e.target.value.trim()) {
-                              setNewClientHighlightIdx(null);
-                            }
-                            updateClient(idx, 'name', e.target.value);
-                          }}
+                          onChange={(e) => updateClient(idx, 'name', e.target.value)}
                         />
                         <input
                           className="form-control"
@@ -2447,7 +2476,6 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     );
                   })}
                 </div>
-                {renderInlineSaveBar()}
               </div>
 
               <div className="adm-panel-card">

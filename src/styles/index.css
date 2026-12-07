@@ -6551,33 +6551,34 @@ body {
 }
 
 
-/* ===== Scrollable Clients List, New-Client Red Highlight & Scrollable Analytics Cards ===== */
+/* ===== Scrollable Partners & Analytics Cards + New Partner Red Highlight ===== */
 .adm-clients-scroll {
   display: grid;
   gap: 10px;
   max-height: 360px;
   overflow-y: auto;
-  padding: 2px 2px 4px;
+  padding: 2px 4px;
 }
 
-.adm-client-row.is-new-pending {
-  padding: 8px;
+.adm-client-row.is-new-required {
+  padding: 10px;
   border-radius: 14px;
-  border: 1.5px solid #d13838;
-  background: rgba(209, 56, 56, 0.06);
+  background: rgba(220, 38, 38, 0.04);
+  border: 1.5px dashed rgba(220, 38, 38, 0.5);
 }
 
-.adm-client-row.is-new-pending .form-control:first-child {
-  border-color: #d13838;
+.adm-input-required {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
 }
 
-.adm-analytics-card-scroll {
+.adm-analytics-scroll {
   max-height: 300px;
   overflow-y: auto;
-  padding-inline-end: 4px;
+  padding-left: 4px;
 }
 
-.adm-analytics-card-scroll thead th {
+.adm-analytics-scroll thead th {
   position: sticky;
   top: 0;
   z-index: 2;
