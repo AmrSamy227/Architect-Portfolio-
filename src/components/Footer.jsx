@@ -136,7 +136,7 @@ export default function Footer({ profile, onOpenAdmin }) {
 
         <div className="footer-bottom-bar">
           <p onClick={handleStealthTap} style={{ userSelect: 'none' }}>
-            {profile.brandName} {new Date().getFullYear()} &copy; | تنفيذ{' '}
+            {profile.brandName} {new Date().getFullYear()} &copy; | تنفيذ م. عمرو سامي و{' '}
             {profile.engineerName}
           </p>
           <div className="footer-bottom-links">

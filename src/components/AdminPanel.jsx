@@ -1576,6 +1576,36 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     onChange={(e) => updateProfile('location', e.target.value)}
                   />
                 </div>
+                <div className="form-group">
+                  <label>رابط فيسبوك (Facebook)</label>
+                  <input
+                    className="form-control"
+                    dir="ltr"
+                    placeholder="https://facebook.com/..."
+                    value={draft.profile.facebook || ''}
+                    onChange={(e) => updateProfile('facebook', e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>رابط إنستغرام (Instagram)</label>
+                  <input
+                    className="form-control"
+                    dir="ltr"
+                    placeholder="https://instagram.com/..."
+                    value={draft.profile.instagram || ''}
+                    onChange={(e) => updateProfile('instagram', e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>رابط لينكدإن (LinkedIn)</label>
+                  <input
+                    className="form-control"
+                    dir="ltr"
+                    placeholder="https://linkedin.com/in/..."
+                    value={draft.profile.linkedin || ''}
+                    onChange={(e) => updateProfile('linkedin', e.target.value)}
+                  />
+                </div>
               </div>
               <div className="form-group">
                 <label>الوصف الفرعي (Hero)</label>

@@ -3299,7 +3299,7 @@ footer button.footer-link:hover {
   background: #14120d;
   color: var(--bg);
   border-top: 1px solid rgba(181, 138, 86, 0.25);
-  padding: 68px 0 32px;
+  padding: 68px 0 92px;
   overflow: hidden;
 }
 
