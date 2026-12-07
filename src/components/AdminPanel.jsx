@@ -103,6 +103,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [missingEventsTable, setMissingEventsTable] = useState(false);
+  const [selectedVisitorId, setSelectedVisitorId] = useState(null);
   const [newInq, setNewInq] = useState({
     client_name: '',
     phone: '',
@@ -262,7 +263,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       }))
       .sort((a, b) => b.uniqueCount - a.uniqueCount || b.totalViews - a.totalViews);
 
-    // Per-visitor repeat & interest table
+    // Per-visitor repeat & interest table (with per-project breakdown + timeline)
     const visitorMap = new Map();
     events.forEach((ev) => {
       const vid = ev.visitor_id || 'unknown';
@@ -271,20 +272,40 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
         totalEvents: 0,
         pageViews: 0,
         projects: new Set(),
+        projectBreakdownMap: new Map(),
+        timeline: [],
         projectHits: 0,
         whatsapp: 0,
         phone: 0,
+        email: 0,
+        inquiry: 0,
         lastSeen: ev.created_at || '',
         firstSeen: ev.created_at || '',
       };
       cur.totalEvents += 1;
+      cur.timeline.push(ev);
       if (ev.event_type === 'page_view') cur.pageViews += 1;
       if (ev.event_type === 'project_view') {
         cur.projectHits += 1;
+        const pKey = ev.target_id || ev.target_label || 'unknown';
+        const pLabel = ev.target_label || `مشروع #${pKey}`;
         if (ev.target_id) cur.projects.add(ev.target_id);
+        const pEntry = cur.projectBreakdownMap.get(pKey) || {
+          id: pKey,
+          title: pLabel,
+          count: 0,
+          lastViewed: ev.created_at || '',
+        };
+        pEntry.count += 1;
+        if (ev.created_at && ev.created_at > pEntry.lastViewed) {
+          pEntry.lastViewed = ev.created_at;
+        }
+        cur.projectBreakdownMap.set(pKey, pEntry);
       }
       if (ev.event_type === 'whatsapp_click') cur.whatsapp += 1;
       if (ev.event_type === 'phone_click') cur.phone += 1;
+      if (ev.event_type === 'email_click') cur.email += 1;
+      if (ev.event_type === 'inquiry_submit') cur.inquiry += 1;
       if (ev.created_at && ev.created_at > cur.lastSeen) cur.lastSeen = ev.created_at;
       if (ev.created_at && (!cur.firstSeen || ev.created_at < cur.firstSeen)) {
         cur.firstSeen = ev.created_at;
@@ -295,6 +316,13 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       .map((v) => ({
         ...v,
         uniqueProjects: v.projects.size,
+        isReturning: v.pageViews > 1 || v.projectHits > v.projects.size,
+        projectBreakdown: Array.from(v.projectBreakdownMap.values()).sort(
+          (a, b) => b.count - a.count
+        ),
+        timeline: v.timeline.sort((a, b) =>
+          (b.created_at || '').localeCompare(a.created_at || '')
+        ),
       }))
       .sort((a, b) => b.totalEvents - a.totalEvents || b.lastSeen.localeCompare(a.lastSeen));
 
@@ -1697,11 +1725,18 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                       </thead>
                       <tbody>
                         {analyticsSummary.visitorRows.slice(0, 50).map((vr) => (
-                          <tr key={vr.visitorId}>
-                            <td data-label="معرف العميل" dir="ltr">#{String(vr.visitorId).slice(0, 6)}</td>
+                          <tr
+                            key={vr.visitorId}
+                            className="adm-visitor-clickable"
+                            onClick={() => setSelectedVisitorId(vr.visitorId)}
+                            title="اضغط لعرض المشاريع التي شاهدها هذا العميل"
+                          >
+                            <td data-label="معرف العميل" dir="ltr">
+                              <strong>#{String(vr.visitorId).slice(0, 6)}</strong>
+                            </td>
                             <td data-label="مرات الزيارة">
                               <strong>{vr.pageViews}</strong>
-                              {vr.pageViews > 1 && (
+                              {vr.isReturning && (
                                 <span style={{ color: 'var(--teal)', marginRight: 6, fontSize: '0.76rem' }}>
                                   (عائد)
                                 </span>
@@ -1711,13 +1746,10 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                             <td data-label="مشاهدات مشاريع">{vr.projectHits}</td>
                             <td data-label="واتساب">{vr.whatsapp}</td>
                             <td data-label="هاتف">{vr.phone}</td>
-                            <td data-label="آخر ظهور" dir="ltr">
-                              {vr.lastSeen
-                                ? new Date(vr.lastSeen).toLocaleString('ar-EG', {
-                                    dateStyle: 'short',
-                                    timeStyle: 'short',
-                                  })
-                                : '—'}
+                            <td data-label="التفاصيل" dir="ltr">
+                              <span className="adm-visitor-more-pill">
+                                <i className="fa-regular fa-eye" /> عرض التفاصيل
+                              </span>
                             </td>
                           </tr>
                         ))}
@@ -2326,6 +2358,133 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           )}
         </AnimatePresence>
       </main>
+
+      {/* Visitor Detail Popup Modal */}
+      {selectedVisitorId && (() => {
+        const visitor = analyticsSummary.visitorRows.find(
+          (v) => v.visitorId === selectedVisitorId
+        );
+        if (!visitor) return null;
+        return (
+          <div
+            className="modal-overlay"
+            style={{ zIndex: 96 }}
+            onClick={() => setSelectedVisitorId(null)}
+          >
+            <div
+              className="modal-box adm-visitor-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="adm-projects-toolbar" style={{ marginBottom: 14 }}>
+                <div>
+                  <h4>
+                    تفاصيل الزائر{' '}
+                    <span dir="ltr" style={{ color: 'var(--accent-d)' }}>
+                      #{String(visitor.visitorId).slice(0, 6)}
+                    </span>
+                  </h4>
+                  <span>
+                    أول ظهور:{' '}
+                    {visitor.firstSeen
+                      ? new Date(visitor.firstSeen).toLocaleString('ar-EG', {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })
+                      : '—'}{' '}
+                    · آخر ظهور:{' '}
+                    {visitor.lastSeen
+                      ? new Date(visitor.lastSeen).toLocaleString('ar-EG', {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })
+                      : '—'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="adm-icon-btn"
+                  aria-label="إغلاق"
+                  onClick={() => setSelectedVisitorId(null)}
+                >
+                  <i className="fa-solid fa-xmark" />
+                </button>
+              </div>
+
+              <div className="adm-visitor-summary-pills">
+                <span>زيارات الصفحات: <strong>{visitor.pageViews}</strong></span>
+                <span>مشاريع مختلفة: <strong>{visitor.uniqueProjects}</strong></span>
+                <span>إجمالي مشاهدات المشاريع: <strong>{visitor.projectHits}</strong></span>
+                <span>واتساب: <strong>{visitor.whatsapp}</strong></span>
+                <span>هاتف: <strong>{visitor.phone}</strong></span>
+              </div>
+
+              <div className="adm-visitor-section">
+                <h5>المشاريع التي شاهدها هذا العميل</h5>
+                {visitor.projectBreakdown.length === 0 ? (
+                  <p className="adm-visitor-empty">لم يفتح هذا الزائر صفحة أي مشروع بعد.</p>
+                ) : (
+                  <div className="adm-visitor-proj-list">
+                    {visitor.projectBreakdown.map((pb) => (
+                      <div key={pb.id} className="adm-visitor-proj-item">
+                        <div>
+                          <strong>{pb.title}</strong>
+                          <small>
+                            آخر مشاهدة:{' '}
+                            {pb.lastViewed
+                              ? new Date(pb.lastViewed).toLocaleString('ar-EG', {
+                                  dateStyle: 'short',
+                                  timeStyle: 'short',
+                                })
+                              : '—'}
+                          </small>
+                        </div>
+                        <div className="adm-visitor-proj-count">
+                          <span className={`adm-repeat-badge ${pb.count > 1 ? 'is-repeat' : ''}`}>
+                            {pb.count > 1 ? `تكرر ${pb.count} مرات` : 'مشاهدة واحدة'}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="adm-visitor-section" style={{ marginBottom: 0 }}>
+                <h5>السجل الزمني للعميل ({visitor.timeline.length})</h5>
+                <div className="adm-visitor-timeline">
+                  {visitor.timeline.slice(0, 30).map((ev) => {
+                    const badge = EVENT_TYPE_LABELS[ev.event_type] || {
+                      label: ev.event_type,
+                      color: '#7a7366',
+                    };
+                    return (
+                      <div key={ev.id} className="adm-visitor-tl-row">
+                        <span
+                          className="adm-inq-status-dot"
+                          style={{ background: badge.color }}
+                        >
+                          {badge.label}
+                        </span>
+                        <span className="adm-visitor-tl-label">
+                          {ev.target_label || ev.target_id || '—'}
+                        </span>
+                        <small dir="ltr">
+                          {ev.created_at
+                            ? new Date(ev.created_at).toLocaleString('ar-EG', {
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })
+                            : ''}
+                        </small>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Add Service Popup Modal */}
       {showServiceModal && (
