@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import Magnet from './reactbits/Magnet';
 import SplitText from './reactbits/SplitText';
 import { submitPublicInquiry } from '../data/siteData';
 import { trackSiteEvent } from '../lib/siteActivity';
+import { validateInquiryPayload } from '../lib/inquiryValidation';
 
 const PROJECT_TYPES = [
   { id: 'كمبوند سكني', label: 'كمبوند سكني', icon: 'fa-city' },
@@ -13,30 +14,143 @@ const PROJECT_TYPES = [
 ];
 
 const SCALE_PRESETS = ['1:50', '1:100', '1:200', '1:500'];
+const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+const TURNSTILE_SCRIPT_ID = 'cf-turnstile-script';
 
 export default function Contact({ profile, cleanWa, waUrl }) {
   const [name, setName] = useState('');
   const [projectType, setProjectType] = useState('كمبوند سكني');
   const [scale, setScale] = useState('1:100');
   const [notes, setNotes] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState(null); // { type: 'ok' | 'err', text, waHref? }
 
-  const handleSubmit = (e) => {
+  const turnstileRef = useRef(null);
+  const widgetIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY || !turnstileRef.current) return undefined;
+
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !turnstileRef.current || !window.turnstile) return;
+      if (widgetIdRef.current !== null) return;
+      widgetIdRef.current = window.turnstile.render(turnstileRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        theme: 'light',
+        language: 'ar',
+        callback: (token) => setTurnstileToken(token || ''),
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      let script = document.getElementById(TURNSTILE_SCRIPT_ID);
+      if (!script) {
+        script = document.createElement('script');
+        script.id = TURNSTILE_SCRIPT_ID;
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', renderWidget);
+      return () => {
+        cancelled = true;
+        script.removeEventListener('load', renderWidget);
+        if (widgetIdRef.current !== null && window.turnstile) {
+          window.turnstile.remove(widgetIdRef.current);
+          widgetIdRef.current = null;
+        }
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      if (widgetIdRef.current !== null && window.turnstile) {
+        window.turnstile.remove(widgetIdRef.current);
+        widgetIdRef.current = null;
+      }
+    };
+  }, []);
+
+  const resetTurnstile = () => {
+    setTurnstileToken('');
+    if (widgetIdRef.current !== null && window.turnstile) {
+      window.turnstile.reset(widgetIdRef.current);
+    }
+  };
+
+  const buildWhatsappHref = () => {
+    const msg = `مرحباً ${profile.engineerName}،\nالاسم/الشركة: ${name}\nنوع الماكيت المطلوب: ${projectType}\nمقياس الرسم المقترح: ${scale}\nتفاصيل إضافية: ${notes || 'لا يوجد'}`;
+    return `https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    submitPublicInquiry({
+    if (submitting) return;
+    setFeedback(null);
+
+    const check = validateInquiryPayload({
       clientName: name,
       projectType,
       scale,
       notes,
+      turnstileToken,
+      honeypot,
     });
-    trackSiteEvent('inquiry_submit', {
-      targetId: projectType,
-      targetLabel: `طلب تسعير: ${projectType} (${scale})`,
-    });
-    const msg = `مرحباً ${profile.engineerName}،\nالاسم/الشركة: ${name}\nنوع الماكيت المطلوب: ${projectType}\nمقياس الرسم المقترح: ${scale}\nتفاصيل إضافية: ${notes || 'لا يوجد'}`;
-    window.open(
-      `https://wa.me/${cleanWa}?text=${encodeURIComponent(msg)}`,
-      '_blank'
-    );
+
+    if (!check.valid) {
+      setFeedback({ type: 'err', text: check.message });
+      return;
+    }
+
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setFeedback({ type: 'err', text: 'يرجى إتمام التحقق الأمني أولاً قبل إرسال الطلب.' });
+      return;
+    }
+
+    const waHref = buildWhatsappHref();
+    setSubmitting(true);
+
+    try {
+      const res = await submitPublicInquiry({
+        clientName: check.data.clientName,
+        projectType: check.data.projectType,
+        scale: check.data.scale,
+        notes: check.data.notes,
+        turnstileToken,
+        honeypot,
+      });
+
+      resetTurnstile();
+
+      if (res.ok) {
+        trackSiteEvent('inquiry_submit', {
+          targetId: check.data.projectType,
+          targetLabel: `طلب تسعير: ${check.data.projectType} (${check.data.scale})`,
+        });
+        setFeedback({
+          type: 'ok',
+          text: 'تم تسجيل طلبك في سجل الاستوديو بنجاح! جاري تحويلك إلى واتساب...',
+          waHref,
+        });
+        window.open(waHref, '_blank', 'noopener,noreferrer');
+      } else {
+        setFeedback({
+          type: 'err',
+          text: res.message || 'تعذر حفظ الطلب حالياً، يمكنك التواصل مباشرة عبر واتساب.',
+          waHref,
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const cleanPhone = (profile.phone || '').replace(/[^0-9+]/g, '');
@@ -169,6 +283,18 @@ export default function Contact({ profile, cleanWa, waUrl }) {
               <h4>أرسل تفاصيل مشروعك عبر واتساب</h4>
             </div>
 
+            {/* Honeypot anti-bot field (hidden from users) */}
+            <input
+              type="text"
+              name="company_website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="contact-honeypot"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+
             <div className="form-group">
               <label htmlFor="inqName">الاسم / اسم الشركة العقارية</label>
               <input
@@ -179,6 +305,8 @@ export default function Contact({ profile, cleanWa, waUrl }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
+                minLength={2}
+                maxLength={160}
               />
             </div>
 
@@ -231,15 +359,47 @@ export default function Contact({ profile, cleanWa, waUrl }) {
                 id="inqNotes"
                 className="form-control"
                 rows="3"
+                maxLength={2000}
                 placeholder="اكتب أبعاد الماكيت المطلوبة أو تفاصيل الإضاءة الذكية..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
             </div>
 
+            {TURNSTILE_SITE_KEY && (
+              <div className="contact-turnstile-wrap">
+                <div ref={turnstileRef} />
+              </div>
+            )}
+
+            {feedback && (
+              <div className={`contact-feedback ${feedback.type === 'ok' ? 'is-ok' : 'is-err'}`}>
+                <p>{feedback.text}</p>
+                {feedback.waHref && (
+                  <a
+                    href={feedback.waHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="contact-feedback-wa"
+                  >
+                    <i className="fa-brands fa-whatsapp" /> متابعة عبر واتساب
+                  </a>
+                )}
+              </div>
+            )}
+
             <Magnet padding={30} magnetStrength={4} style={{ display: 'block' }}>
-              <button type="submit" className="btn btn-primary contact-submit-btn">
-                <i className="fa-brands fa-whatsapp" /> إرسال الطلب على واتساب الآن
+              <button
+                type="submit"
+                className="btn btn-primary contact-submit-btn"
+                disabled={submitting}
+              >
+                <i
+                  className={
+                    submitting ? 'fa-solid fa-spinner fa-spin' : 'fa-brands fa-whatsapp'
+                  }
+                />{' '}
+                {submitting ? 'جاري تسجيل الطلب...' : 'إرسال الطلب على واتساب الآن'}
               </button>
             </Magnet>
           </motion.form>

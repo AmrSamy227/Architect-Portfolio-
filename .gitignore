@@ -17,6 +17,7 @@ _tmp/
 .freebuff/
 .cloud-attachments/
 project-quotation/
+supabase/.temp/
 *.log
 npm-debug.log*
 

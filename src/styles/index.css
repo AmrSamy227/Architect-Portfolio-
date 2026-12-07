@@ -6095,3 +6095,58 @@ body {
   font-weight: 700;
   background: rgba(23, 21, 15, 0.03);
 }
+
+
+/* ===== Contact Turnstile, Honeypot & Feedback ===== */
+.contact-honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.contact-turnstile-wrap {
+  margin-bottom: 14px;
+  min-height: 65px;
+}
+
+.contact-feedback {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.contact-feedback p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.contact-feedback.is-ok {
+  background: rgba(42, 111, 104, 0.12);
+  border: 1px solid rgba(42, 111, 104, 0.3);
+  color: #1f5c56;
+}
+
+.contact-feedback.is-err {
+  background: rgba(168, 44, 44, 0.08);
+  border: 1px solid rgba(168, 44, 44, 0.28);
+  color: #8b2020;
+}
+
+.contact-feedback-wa {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}

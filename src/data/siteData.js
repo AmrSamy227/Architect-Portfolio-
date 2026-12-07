@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
   validateHttpsImageUrl,
   validateMaquetteImageFile,
@@ -358,19 +358,58 @@ export async function uploadMaquetteImage(file) {
 }
 
 
-export async function submitPublicInquiry({ clientName, projectType, scale, notes }) {
-  if (!supabase) return;
+export async function submitPublicInquiry({
+  clientName,
+  projectType,
+  scale,
+  notes,
+  turnstileToken = '',
+  honeypot = '',
+}) {
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'service_unavailable',
+      message: 'تعذر الاتصال بالخادم، يمكنك التواصل مباشرة عبر واتساب.',
+    };
+  }
+
   try {
-    await supabase.from('inquiries').insert({
-      client_name: clientName,
-      project_type: projectType,
-      scale: scale || '1:100',
-      status: 'new',
-      source: 'website',
-      notes: notes || '',
+    const res = await fetch(`${supabaseUrl}/functions/v1/submit-inquiry`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+      body: JSON.stringify({
+        clientName,
+        projectType,
+        scale: scale || '1:100',
+        notes: notes || '',
+        turnstileToken,
+        honeypot,
+      }),
     });
+
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok && data?.ok === true,
+      status: res.status,
+      error: data?.error || '',
+      retryAfter: data?.retryAfter,
+      message:
+        data?.message ||
+        (res.ok ? 'تم تسجيل طلبك بنجاح.' : 'تعذر إرسال الطلب حالياً، يرجى المحاولة أو التواصل عبر واتساب.'),
+    };
   } catch {
-    // Non-blocking: WhatsApp flow continues even if table isn't created yet
+    return {
+      ok: false,
+      status: 0,
+      error: 'network_error',
+      message: 'تعذر الاتصال بالشبكة، يمكنك المتابعة مباشرة عبر واتساب.',
+    };
   }
 }
 
