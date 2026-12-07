@@ -6590,55 +6590,58 @@ body {
 }
 
 
-/* ===== Global Dark-Beige Architectural Scrollbar with Smooth Transitions ===== */
+/* ===== Global Dark-Beige Architectural Scrollbar (Floating Thumb, No Box/Arrows) ===== */
 html,
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(181, 138, 86, 0.72) rgba(234, 226, 209, 0.55);
+  scrollbar-color: rgba(181, 138, 86, 0.72) transparent;
 }
 
 html.is-scrolling,
 html.is-scrolling * {
-  scrollbar-color: #8a663c rgba(234, 226, 209, 0.85);
+  scrollbar-color: #8a663c transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
-::-webkit-scrollbar-track {
-  background: rgba(234, 226, 209, 0.52);
-  border-radius: 999px;
-  border: 1px solid rgba(23, 21, 15, 0.04);
-  transition: background 0.28s ease;
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner {
+  background: transparent;
+  border: 0;
 }
 
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #c69b67 0%, #b58a56 52%, #8a663c 100%);
   border-radius: 999px;
-  border: 2px solid transparent;
+  border: 1px solid transparent;
   background-clip: padding-box;
-  transition: background 0.28s ease, border-width 0.22s ease;
+  transition: background 0.28s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #d4a96a 0%, #9c7447 55%, #73522d 100%);
-  border-width: 1px;
 }
 
 ::-webkit-scrollbar-thumb:active {
   background: linear-gradient(180deg, #9c7447 0%, #8a663c 60%, #684926 100%);
-  border-width: 1px;
 }
 
 html.is-scrolling ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #d4a96a 0%, #b58a56 50%, #7d5b34 100%);
-  border-width: 1px;
 }
 
 html.is-scrolling ::-webkit-scrollbar-track {
-  background: rgba(234, 226, 209, 0.8);
+  background: transparent;
 }
 
 /* Sleek 6px inner scrollbars for Admin tables, dropdowns & timelines */
