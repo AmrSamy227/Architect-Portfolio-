@@ -778,29 +778,139 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
 
   const exportAnalyticsBackup = (scope) => {
     const targetRows = getEventsByScope(scope);
-    const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-    const header = ['التاريخ والوقت', 'معرف الزائر', 'نوع التفاعل', 'معرف الهدف', 'التفاصيل / المشروع'];
-    const lines = [header.map(esc).join(',')];
+    const escHtml = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 
-    targetRows.forEach((ev) => {
-      const typeLabel = EVENT_TYPE_LABELS[ev.event_type]?.label || ev.event_type;
-      const dt = ev.created_at
-        ? new Date(ev.created_at).toLocaleString('en-GB', { hour12: false })
-        : '';
-      lines.push(
-        [dt, `#${String(ev.visitor_id || '').slice(0, 8)}`, typeLabel, ev.target_id, ev.target_label]
-          .map(esc)
-          .join(',')
-      );
+    const scopeLabels = {
+      all: 'جميع البيانات',
+      project_view: 'مشاهدات المشاريع فقط',
+      page_view: 'زيارات الصفحات فقط',
+      contacts: 'تفاعلات التواصل فقط',
+    };
+
+    const uniqueCount = new Set(targetRows.map((e) => e.visitor_id)).size;
+    const exportDate = new Date().toLocaleString('en-GB', { hour12: false });
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:x="urn:schemas-microsoft-com:office:excel"
+      xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <!--[if gte mso 9]><xml>
+    <x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>
+      <x:Name>تقرير الزيارات</x:Name>
+      <x:WorksheetOptions><x:DisplayRightToLeft/></x:WorksheetOptions>
+    </x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook>
+  </xml><![endif]-->
+  <style>
+    body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; direction: rtl; }
+    table { border-collapse: collapse; margin-bottom: 18px; }
+    th, td { border: 1px solid #d9d2c3; padding: 8px 12px; font-size: 11pt; vertical-align: middle; }
+    .title-cell { background: #17150f; color: #d4a96a; font-size: 14pt; font-weight: bold; text-align: center; padding: 12px; }
+    .meta-cell { background: #f4f0e6; color: #5b5447; font-size: 10pt; text-align: center; }
+    .sec-head { background: #2a6f68; color: #ffffff; font-weight: bold; font-size: 11.5pt; text-align: right; }
+    .tbl-head th { background: #17150f; color: #faf8f3; font-weight: bold; text-align: center; }
+    .row-even td { background: #ffffff; }
+    .row-odd td { background: #faf8f3; }
+    .num { text-align: center; font-weight: bold; }
+    .txt { mso-number-format: "\\@"; text-align: right; }
+    .ltr { mso-number-format: "\\@"; text-align: center; direction: ltr; }
+  </style>
+</head>
+<body>
+  <table>
+    <colgroup>
+      <col style="width:140px" />
+      <col style="width:110px" />
+      <col style="width:120px" />
+      <col style="width:150px" />
+      <col style="width:260px" />
+    </colgroup>
+    <tr><td colspan="5" class="title-cell">تقرير إحصائيات الزوار والتفاعلات — ${escHtml(draft.profile.brandName)}</td></tr>
+    <tr><td colspan="5" class="meta-cell">النطاق: ${escHtml(scopeLabels[scope] || scope)} &nbsp;|&nbsp; تاريخ التصدير: ${escHtml(exportDate)} &nbsp;|&nbsp; إجمالي السجلات: ${targetRows.length} &nbsp;|&nbsp; الزوار الفعليون: ${uniqueCount}</td></tr>
+    <tr><td colspan="5" style="border:0;height:8px"></td></tr>
+
+    <tr><td colspan="5" class="sec-head">1. ملخص الأداء العام</td></tr>
+    <tr class="tbl-head">
+      <th>الزوار الفعليون</th>
+      <th>زيارات الصفحات</th>
+      <th>مشاهدات المشاريع</th>
+      <th>نقرات واتساب</th>
+      <th>هاتف / بريد / طلبات</th>
+    </tr>
+    <tr class="row-even">
+      <td class="num">${analyticsSummary.uniqueVisitors}</td>
+      <td class="num">${analyticsSummary.pageViews}</td>
+      <td class="num">${analyticsSummary.totalProjViews}</td>
+      <td class="num">${analyticsSummary.whatsappClicks}</td>
+      <td class="num">${analyticsSummary.phoneClicks} هاتف · ${analyticsSummary.emailClicks} بريد · ${analyticsSummary.inquirySubmits} طلب</td>
+    </tr>
+    <tr><td colspan="5" style="border:0;height:10px"></td></tr>
+
+    <tr><td colspan="5" class="sec-head">2. إحصائيات المشاريع وتكرار المشاهدات</td></tr>
+    <tr class="tbl-head">
+      <th colspan="2">اسم المشروع</th>
+      <th>العملاء الفعليون</th>
+      <th>إجمالي الزيارات</th>
+      <th>النسبة والتكرار</th>
+    </tr>
+    ${analyticsSummary.projectStats
+      .map(
+        (ps, i) => `
+    <tr class="${i % 2 === 0 ? 'row-even' : 'row-odd'}">
+      <td colspan="2" class="txt">${escHtml(ps.title)}</td>
+      <td class="num">${ps.uniqueCount}</td>
+      <td class="num">${ps.totalViews}</td>
+      <td class="num">${ps.pct}% (${ps.repeatCount} تكرار)</td>
+    </tr>`
+      )
+      .join('')}
+    <tr><td colspan="5" style="border:0;height:10px"></td></tr>
+
+    <tr><td colspan="5" class="sec-head">3. سجل التفاعلات التفصيلي (${targetRows.length})</td></tr>
+    <tr class="tbl-head">
+      <th>التاريخ</th>
+      <th>الوقت</th>
+      <th>الزائر</th>
+      <th>نوع التفاعل</th>
+      <th>التفاصيل / المشروع</th>
+    </tr>
+    ${targetRows
+      .map((ev, i) => {
+        const typeLabel = EVENT_TYPE_LABELS[ev.event_type]?.label || ev.event_type;
+        const dObj = ev.created_at ? new Date(ev.created_at) : null;
+        const datePart = dObj ? dObj.toISOString().slice(0, 10) : '';
+        const timePart = dObj
+          ? dObj.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+          : '';
+        const details = ev.target_label || ev.target_id || '—';
+        return `
+    <tr class="${i % 2 === 0 ? 'row-even' : 'row-odd'}">
+      <td class="ltr">${escHtml(datePart)}</td>
+      <td class="ltr">${escHtml(timePart)}</td>
+      <td class="ltr">#${escHtml(String(ev.visitor_id || '').slice(0, 6))}</td>
+      <td class="txt">${escHtml(typeLabel)}</td>
+      <td class="txt">${escHtml(details)}</td>
+    </tr>`;
+      })
+      .join('')}
+  </table>
+</body>
+</html>`;
+
+    const blob = new Blob([`\uFEFF${html}`], {
+      type: 'application/vnd.ms-excel;charset=utf-8;',
     });
-
-    const csvContent = `\uFEFF${lines.join('\r\n')}`;
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     const stamp = new Date().toISOString().slice(0, 10);
-    a.download = `archscale-analytics-${scope}-${stamp}.csv`;
+    a.download = `archscale-analytics-${scope}-${stamp}.xls`;
     a.click();
     URL.revokeObjectURL(url);
     return targetRows.length;
@@ -2676,7 +2786,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                 style={{ accentColor: 'var(--teal)' }}
               />
               <span>
-                تحميل نسخة احتياطية (<strong>Excel / CSV</strong>) للبيانات المحددة قبل التصفير (
+                تحميل نسخة احتياطية (<strong>تقرير Excel منسّق</strong>) للبيانات المحددة قبل التصفير (
                 {getEventsByScope(resetScope).length} سجل)
               </span>
             </label>
