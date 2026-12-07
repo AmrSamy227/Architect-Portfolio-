@@ -6491,63 +6491,60 @@ body {
 
 .adm-floating-savebar {
   position: fixed;
-  bottom: 18px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  left: 12px;
+  right: 12px;
+  margin-inline: auto;
   z-index: 85;
-  width: min(560px, calc(100% - 24px));
+  max-width: 420px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: 999px;
   background: rgba(20, 18, 13, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(212, 169, 106, 0.45);
-  box-shadow: 0 22px 48px -14px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(212, 169, 106, 0.42);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.55);
   color: #faf8f3;
 }
 
 .adm-floating-savebar-text {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.84rem;
+  gap: 6px;
+  font-size: 0.76rem;
   font-weight: 700;
   padding-inline-start: 6px;
+  white-space: nowrap;
 }
 
 .adm-floating-savebar-text i {
   color: #d4a96a;
-  font-size: 0.72rem;
+  font-size: 0.62rem;
 }
 
 .adm-floating-savebar-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .adm-discard-btn {
-  padding: 8px 14px;
-  min-height: 36px;
-  font-size: 0.8rem;
+  padding: 7px 12px;
+  min-height: 34px;
+  font-size: 0.76rem;
   color: #faf8f3;
   border-color: rgba(250, 248, 243, 0.25);
 }
 
-@media (max-width: 600px) {
-  .adm-floating-savebar {
-    border-radius: 18px;
-    flex-direction: column;
-    align-items: stretch;
-    padding: 12px;
-  }
-  .adm-floating-savebar-actions {
-    justify-content: space-between;
-  }
+.adm-floating-savebar .adm-save-btn {
+  padding: 7px 14px;
+  min-height: 34px;
+  font-size: 0.78rem;
 }
 
 

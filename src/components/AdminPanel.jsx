@@ -2857,7 +2857,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           >
             <div className="adm-floating-savebar-text">
               <i className="fa-solid fa-circle-dot" />
-              <span>لديك تعديلات غير منشورة</span>
+              <span>غير محفوظ</span>
             </div>
             <div className="adm-floating-savebar-actions">
               <button
@@ -2879,7 +2879,7 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                 disabled={saving}
               >
                 <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
-                {saving ? 'جاري النشر...' : 'حفظ ونشر الآن'}
+                {saving ? 'جاري النشر...' : 'حفظ ونشر'}
               </button>
             </div>
           </motion.div>
