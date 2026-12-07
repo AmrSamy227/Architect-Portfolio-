@@ -39,7 +39,11 @@ function splitHeadline(headline = '') {
 
 export default function Hero({ profile }) {
   const [line1, line2] = splitHeadline(profile.heroHeadline);
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 768px)').matches
+      : false
+  );
   const [activeFeatureIdx, setActiveFeatureIdx] = useState(0);
   const heroRef = useRef(null);
   const stageRef = useRef(null);
@@ -163,19 +167,21 @@ export default function Hero({ profile }) {
 
   return (
     <header ref={heroRef} className="hero paper">
-      <div className="hero-dotgrid-wrap" aria-hidden="true">
-        <DotGrid
-          dotSize={isMobile ? 2.8 : 3.5}
-          gap={isMobile ? 24 : 26}
-          baseColor="#cfc3ae"
-          activeColor="#2a6f68"
-          proximity={isMobile ? 120 : 150}
-          swell={2.5}
-          stretch={1.7}
-          glow={0.65}
-          opacity={isMobile ? 0.48 : 0.58}
-        />
-      </div>
+      {!isMobile && (
+        <div className="hero-dotgrid-wrap" aria-hidden="true">
+          <DotGrid
+            dotSize={3.5}
+            gap={26}
+            baseColor="#cfc3ae"
+            activeColor="#2a6f68"
+            proximity={150}
+            swell={2.5}
+            stretch={1.7}
+            glow={0.65}
+            opacity={0.58}
+          />
+        </div>
+      )}
 
       <div className="container">
         <div className="hero-topline">
