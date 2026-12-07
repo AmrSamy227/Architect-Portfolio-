@@ -785,12 +785,6 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
     }
   };
 
-  const handleDiscardChanges = () => {
-    setDraft(structuredClone(appData));
-    setIsAddingClient(false);
-    showNotice('تم التراجع عن التعديلات غير المحفوظة');
-  };
-
   const renderInlineSaveBar = () => (
     <div className="adm-inline-save-row">
       {isDirty ? (
@@ -805,10 +799,14 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           <button
             type="button"
             className="btn btn-outline"
-            onClick={handleDiscardChanges}
+            onClick={() => {
+              setDraft(structuredClone(appData));
+              setIsAddingClient(false);
+              showNotice('تم التراجع عن التعديلات غير المحفوظة');
+            }}
             disabled={saving}
           >
-            <i className="fa-solid fa-rotate-left" /> تراجع
+            <i className="fa-solid fa-rotate-right" /> تراجع
           </button>
         )}
         <button
@@ -948,6 +946,12 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           </div>
 
           <div className="adm-top-actions">
+            <button type="button" className="btn adm-btn-dark-ghost" onClick={handleExport} title="تصدير JSON">
+              <i className="fa-solid fa-download" /> <span>تصدير</span>
+            </button>
+            <button type="button" className="btn adm-btn-dark-ghost" onClick={handleReset} title="استعادة الافتراضي">
+              <i className="fa-solid fa-rotate-left" /> <span>افتراضي</span>
+            </button>
             <button type="button" className="btn adm-btn-dark-ghost" onClick={onBack}>
               <i className="fa-solid fa-arrow-up-right-from-square" /> <span>الموقع</span>
             </button>
@@ -2478,7 +2482,6 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
                     );
                   })}
                 </div>
-                {renderInlineSaveBar()}
               </div>
 
               <div className="adm-panel-card">
