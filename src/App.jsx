@@ -64,6 +64,27 @@ export default function App() {
     };
   }, []);
 
+  // Reactive scroll-state class for smooth animated scrollbars & progress glow
+  useEffect(() => {
+    let scrollTimer = null;
+    const root = document.documentElement;
+    const onAnyScroll = () => {
+      if (!root.classList.contains('is-scrolling')) {
+        root.classList.add('is-scrolling');
+      }
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        root.classList.remove('is-scrolling');
+      }, 450);
+    };
+    document.addEventListener('scroll', onAnyScroll, { passive: true, capture: true });
+    return () => {
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      root.classList.remove('is-scrolling');
+      document.removeEventListener('scroll', onAnyScroll, { capture: true });
+    };
+  }, []);
+
   // Track anonymous page views & contact link interactions (WhatsApp, Phone, Email)
   useEffect(() => {
     if (route.page === 'admin') return;

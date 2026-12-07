@@ -6588,3 +6588,82 @@ body {
     display: none !important;
   }
 }
+
+
+/* ===== Global Dark-Beige Architectural Scrollbar with Smooth Transitions ===== */
+html,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(181, 138, 86, 0.72) rgba(234, 226, 209, 0.55);
+}
+
+html.is-scrolling,
+html.is-scrolling * {
+  scrollbar-color: #8a663c rgba(234, 226, 209, 0.85);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(234, 226, 209, 0.52);
+  border-radius: 999px;
+  border: 1px solid rgba(23, 21, 15, 0.04);
+  transition: background 0.28s ease;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #c69b67 0%, #b58a56 52%, #8a663c 100%);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background 0.28s ease, border-width 0.22s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #d4a96a 0%, #9c7447 55%, #73522d 100%);
+  border-width: 1px;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(180deg, #9c7447 0%, #8a663c 60%, #684926 100%);
+  border-width: 1px;
+}
+
+html.is-scrolling ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #d4a96a 0%, #b58a56 50%, #7d5b34 100%);
+  border-width: 1px;
+}
+
+html.is-scrolling ::-webkit-scrollbar-track {
+  background: rgba(234, 226, 209, 0.8);
+}
+
+/* Sleek 6px inner scrollbars for Admin tables, dropdowns & timelines */
+.adm-clients-scroll::-webkit-scrollbar,
+.adm-analytics-scroll::-webkit-scrollbar,
+.adm-log-scroll-body::-webkit-scrollbar,
+.adm-picker-list::-webkit-scrollbar,
+.adm-visitor-timeline::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.adm-clients-scroll::-webkit-scrollbar-thumb,
+.adm-analytics-scroll::-webkit-scrollbar-thumb,
+.adm-log-scroll-body::-webkit-scrollbar-thumb,
+.adm-picker-list::-webkit-scrollbar-thumb,
+.adm-visitor-timeline::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
+
+.scroll-progress-bar {
+  transition: box-shadow 0.3s ease, filter 0.3s ease;
+}
+
+html.is-scrolling .scroll-progress-bar {
+  box-shadow: 0 2px 12px rgba(181, 138, 86, 0.55);
+  filter: brightness(1.08);
+}
