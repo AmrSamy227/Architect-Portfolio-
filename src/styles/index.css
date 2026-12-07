@@ -6584,3 +6584,10 @@ body {
   z-index: 2;
   background: #f6f2e8;
 }
+
+
+@media (min-width: 769px) {
+  .adm-floating-savebar {
+    display: none !important;
+  }
+}

@@ -108,6 +108,10 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
   const [resetScope, setResetScope] = useState('all');
   const [resettingAnalytics, setResettingAnalytics] = useState(false);
   const [isAddingClient, setIsAddingClient] = useState(false);
+  const [isMobileAdmin, setIsMobileAdmin] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false
+  );
+  const [inlineSaveVisible, setInlineSaveVisible] = useState(false);
   const [newInq, setNewInq] = useState({
     client_name: '',
     phone: '',
@@ -784,6 +788,40 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
       setResettingAnalytics(false);
     }
   };
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = () => setIsMobileAdmin(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  // Hide mobile floating save bar smoothly when an inline save bar scrolls into view
+  useEffect(() => {
+    if (!isMobileAdmin || !isDirty) {
+      setInlineSaveVisible(false);
+      return undefined;
+    }
+    const targets = Array.from(document.querySelectorAll('.adm-inline-save-row'));
+    if (targets.length === 0 || typeof IntersectionObserver === 'undefined') {
+      setInlineSaveVisible(false);
+      return undefined;
+    }
+    const visibleSet = new Set();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) visibleSet.add(entry.target);
+          else visibleSet.delete(entry.target);
+        });
+        setInlineSaveVisible(visibleSet.size > 0);
+      },
+      { threshold: 0.15 }
+    );
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [isMobileAdmin, isDirty, tab, expandedProjId]);
 
   const renderInlineSaveBar = () => (
     <div className="adm-inline-save-row">
@@ -2806,6 +2844,47 @@ export default function AdminPanel({ appData, onUpdateData, onBack }) {
           </div>
         </div>
       )}
+
+      {/* Mobile-Only Sticky Floating Unsaved Bar (docks smoothly when inline Save appears) */}
+      <AnimatePresence>
+        {isMobileAdmin && isDirty && !inlineSaveVisible && (
+          <motion.div
+            className="adm-floating-savebar"
+            initial={{ opacity: 0, y: 28, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.95 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="adm-floating-savebar-text">
+              <i className="fa-solid fa-circle-dot" />
+              <span>لديك تعديلات غير منشورة</span>
+            </div>
+            <div className="adm-floating-savebar-actions">
+              <button
+                type="button"
+                className="btn btn-outline adm-discard-btn"
+                onClick={() => {
+                  setDraft(structuredClone(appData));
+                  setIsAddingClient(false);
+                  showNotice('تم التراجع عن التعديلات غير المحفوظة');
+                }}
+                disabled={saving}
+              >
+                تراجع
+              </button>
+              <button
+                type="button"
+                className="btn adm-save-btn is-dirty"
+                onClick={handleSave}
+                disabled={saving}
+              >
+                <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
+                {saving ? 'جاري النشر...' : 'حفظ ونشر الآن'}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Animated Toast */}
       <AnimatePresence>
